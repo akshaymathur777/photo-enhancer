@@ -9,8 +9,8 @@ from typing import Any
 
 import classical_ops as ops
 
-NAME = "tool-dev-photo-enhancer-local"
-VERSION = "0.1.7"
+NAME = "tool-akshay-photo-enhancer-local-cwgtd7ym"
+VERSION = "0.1.8"
 
 _LOOK_ENUM = sorted(ops.list_looks())
 
@@ -79,7 +79,7 @@ MANIFEST = {
         },
         {
             "name": "local_denoise",
-            "description": "OpenCV NLMeans denoise. Pass image_png_b64.",
+            "description": "Denoise (OpenCV NLMeans when present, else PIL median). Pass image_png_b64.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -106,7 +106,7 @@ MANIFEST = {
         },
         {
             "name": "local_remove_bg",
-            "description": "Background removal via rembg (optional dependency). Pass image_png_b64.",
+            "description": "Background removal via baked u2netp + onnxruntime. Pass image_png_b64.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -135,26 +135,38 @@ def _capabilities() -> dict[str, Any]:
         "enhance": True,
         "adjust": True,
         "style_looks": True,
-        "denoise": False,
+        # PIL median fallback always available; OpenCV NLMeans when present.
+        "denoise": True,
         "inpaint_opencv": False,
         "remove_bg_rembg": False,
         "looks": ops.list_looks(),
         "cuda": False,
-        "notes": "Option B classical path. Generative CUDA (SDXL/PowerPaint) remains desktop-only for now.",
+        "notes": "Option B classical path. Slim Agent freeze: u2netp via onnxruntime; OpenCV optional.",
     }
     try:
         import cv2  # noqa: F401
 
         caps["inpaint_opencv"] = True
-        caps["denoise"] = True
+        caps["denoise_engine"] = "opencv"
     except Exception as e:  # noqa: BLE001
         caps["opencv_error"] = str(e)
+        caps["denoise_engine"] = "pil_median"
     try:
-        import rembg  # noqa: F401
+        import onnxruntime  # noqa: F401
 
-        caps["remove_bg_rembg"] = True
+        if any(p.is_file() for p in ops.bundled_u2netp_candidates()):
+            caps["remove_bg_rembg"] = True
+            caps["remove_bg_engine"] = "u2netp_onnx"
     except Exception as e:  # noqa: BLE001
-        caps["rembg_error"] = str(e)
+        caps["onnx_error"] = str(e)
+    if not caps["remove_bg_rembg"]:
+        try:
+            import rembg  # noqa: F401
+
+            caps["remove_bg_rembg"] = True
+            caps["remove_bg_engine"] = "rembg"
+        except Exception as e:  # noqa: BLE001
+            caps["rembg_error"] = str(e)
     try:
         import torch
 

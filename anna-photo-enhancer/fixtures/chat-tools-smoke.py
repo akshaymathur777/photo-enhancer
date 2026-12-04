@@ -17,7 +17,7 @@ ARCHIVE = (
     / "executas"
     / "photo-enhancer-local"
     / "dist"
-    / "photo-enhancer-local-0.1.7-windows-x86_64.zip"
+    / "photo-enhancer-local-0.1.8-windows-x86_64.zip"
 )
 
 

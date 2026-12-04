@@ -202,10 +202,10 @@ jobs:
               ("anna-photo-enhancer/executas/photo-enhancer/dist", "photo-enhancer-0.1.6-darwin-x86_64.tar.gz", "photo-enhancer", "x86_64", "macho"),
               ("anna-photo-enhancer/executas/photo-enhancer/dist", "photo-enhancer-0.1.6-linux-x86_64.tar.gz", "photo-enhancer", "x86_64", "elf"),
               ("anna-photo-enhancer/executas/photo-enhancer/dist", "photo-enhancer-0.1.6-windows-x86_64.zip", "photo-enhancer.exe", "x86_64", "pe"),
-              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.7-darwin-arm64.tar.gz", "photo-enhancer-local", "arm64", "macho"),
-              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.7-darwin-x86_64.tar.gz", "photo-enhancer-local", "x86_64", "macho"),
-              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.7-linux-x86_64.tar.gz", "photo-enhancer-local", "x86_64", "elf"),
-              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.7-windows-x86_64.zip", "photo-enhancer-local.exe", "x86_64", "pe"),
+              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.8-darwin-arm64.tar.gz", "photo-enhancer-local", "arm64", "macho"),
+              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.8-darwin-x86_64.tar.gz", "photo-enhancer-local", "x86_64", "macho"),
+              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.8-linux-x86_64.tar.gz", "photo-enhancer-local", "x86_64", "elf"),
+              ("anna-photo-enhancer/executas/photo-enhancer-local/dist", "photo-enhancer-local-0.1.8-windows-x86_64.zip", "photo-enhancer-local.exe", "x86_64", "pe"),
           ]
           for folder, archive, entry, want, kind in checks:
               path = Path(folder) / archive
@@ -228,8 +228,8 @@ jobs:
       - name: Create/Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: reliclear-executas-v0.1.7
-          name: Reliclear Executa binaries 0.1.7 (local onedir)
+          tag_name: reliclear-executas-v0.1.8
+          name: Reliclear Executa binaries 0.1.8 (slim local onnx)
           draft: false
           prerelease: true
           files: |

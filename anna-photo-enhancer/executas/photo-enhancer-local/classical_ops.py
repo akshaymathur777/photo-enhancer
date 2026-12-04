@@ -136,9 +136,16 @@ def sharpen(image: Image.Image, amount: float = 1.5) -> Image.Image:
 
 
 def denoise(image: Image.Image, strength: int = 10) -> Image.Image:
-    import cv2
+    """OpenCV NLMeans when available; PIL median fallback keeps the freeze slim."""
+    rgb = image.convert("RGB")
+    try:
+        import cv2
+    except ImportError:
+        # Odd sizes only for MedianFilter; map strength roughly to 3/5.
+        size = 5 if int(strength) >= 12 else 3
+        return rgb.filter(ImageFilter.MedianFilter(size=size))
 
-    arr = np.array(image.convert("RGB"))
+    arr = np.array(rgb)
     s = max(1, min(21, int(strength)))
     denoised = cv2.fastNlMeansDenoisingColored(arr, None, s, s, 7, 21)
     return Image.fromarray(denoised)
@@ -277,7 +284,13 @@ def inpaint_opencv(
     mask: Image.Image,
     method: str = "telea",
 ) -> Image.Image:
-    import cv2
+    try:
+        import cv2
+    except ImportError as e:
+        raise RuntimeError(
+            "local_inpaint needs OpenCV; this slim Agent binary omits it. "
+            "Use App UI Eraser when available, or a full desktop build."
+        ) from e
 
     rgb = np.array(image.convert("RGB"))
     m = np.array(mask.convert("L"))
@@ -293,15 +306,60 @@ def inpaint_opencv(
     return Image.fromarray(out)
 
 
-def remove_bg_rembg(image: Image.Image, model_key: str = "lite") -> Image.Image:
-    """Optional rembg path — requires rembg + onnxruntime in the local env.
+def _resolve_u2netp_path() -> Path:
+    """Prefer baked sidecar weights; fall back to rembg seed locations."""
+    for p in bundled_u2netp_candidates():
+        if p.is_file():
+            return p
+    seeded = seed_bundled_u2netp()
+    if seeded and Path(seeded).is_file():
+        return Path(seeded)
+    raise RuntimeError(
+        "u2netp.onnx not found next to the binary — Repair/reinstall Reliclear "
+        "or place u2netp.onnx beside photo-enhancer-local."
+    )
 
-    ``lite`` uses ``u2netp`` (~4MB). Prefer a baked copy (see ``seed_bundled_u2netp``)
-    so Cloud Agent / first-run does not depend on GitHub downloads.
-    ``general`` / ``portrait`` use heavier checkpoints when installed.
+
+def remove_bg_u2netp(image: Image.Image) -> Image.Image:
+    """Lean u2netp remove-bg via onnxruntime only (no rembg/pymatting/scipy).
+
+    Agent install budgets ~50s for download+extract+health. Packaging full
+    rembg pulls llvmlite/scipy/skimage (~200MB+), so Windows Repair never
+    finishes on typical links. This path keeps the freeze under that budget.
     """
-    from rembg import new_session, remove
+    import onnxruntime as ort
 
+    model_path = _resolve_u2netp_path()
+    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+    input_name = sess.get_inputs()[0].name
+
+    rgb = image.convert("RGB")
+    im = rgb.resize((320, 320), Image.Resampling.LANCZOS)
+    im_ary = np.array(im, dtype=np.float32)
+    im_ary = im_ary / max(float(np.max(im_ary)), 1e-6)
+    mean = (0.485, 0.456, 0.406)
+    std = (0.229, 0.224, 0.225)
+    tmp = np.zeros((320, 320, 3), dtype=np.float32)
+    for c in range(3):
+        tmp[:, :, c] = (im_ary[:, :, c] - mean[c]) / std[c]
+    tensor = np.expand_dims(tmp.transpose(2, 0, 1), 0).astype(np.float32)
+
+    pred = sess.run(None, {input_name: tensor})[0][:, 0, :, :]
+    pred = (pred - pred.min()) / max(float(pred.max() - pred.min()), 1e-6)
+    mask = Image.fromarray((np.squeeze(pred) * 255).astype(np.uint8), mode="L")
+    mask = mask.resize(rgb.size, Image.Resampling.LANCZOS)
+
+    rgba = rgb.convert("RGBA")
+    rgba.putalpha(mask)
+    return rgba
+
+
+def remove_bg_rembg(image: Image.Image, model_key: str = "lite") -> Image.Image:
+    """Remove background.
+
+    ``lite`` (default) uses baked u2netp + onnxruntime only. Heavier
+    ``general`` / ``portrait`` keys still need a full rembg install when present.
+    """
     model_map = {
         "lite": "u2netp",
         "general": "u2net",
@@ -310,7 +368,10 @@ def remove_bg_rembg(image: Image.Image, model_key: str = "lite") -> Image.Image:
     key = (model_key or "lite").lower().strip()
     model = model_map.get(key, model_map["lite"])
     if model == "u2netp":
-        seed_bundled_u2netp()
+        return remove_bg_u2netp(image)
+
+    from rembg import new_session, remove
+
     session = new_session(model)
     out = remove(image.convert("RGBA"), session=session)
     return out if isinstance(out, Image.Image) else Image.open(io.BytesIO(out))

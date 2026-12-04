@@ -1,11 +1,16 @@
 """Build a PyInstaller onedir archive for the local classical Executa.
 
-Agent install readiness historically times out around ~50s. PyInstaller
-``--onefile`` cold-starts this rembg/onnx bundle in ~70–80s on Windows
-(unpacking a ~170MB payload to a temp dir before health can answer), so
-Repair shows Failed even though health itself is instant once the process
-is up. ``--onedir`` keeps libs on disk next to the entrypoint and brings
-cold health well under the Agent budget.
+Agent install readiness historically times out around ~50s for the *whole*
+pipeline (download + extract + health). Two separate failures showed up:
+
+1. ``--onefile`` cold health ~70–80s (unpack-before-run) — fixed by ``--onedir``.
+2. Even with onedir health ~1.5s, a ~176MB rembg/opencv/llvmlite zip still
+   fails Repair because CDN download alone can take minutes on this path.
+
+This freeze therefore drops rembg/opencv (and their transitive scipy /
+llvmlite / ffmpeg weight) and ships lite u2netp via onnxruntime + Pillow +
+numpy only. Target: Windows zip well under ~50MB so download+extract+health
+fits the Agent budget.
 """
 from __future__ import annotations
 
@@ -24,40 +29,71 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.7"
+VERSION = "0.1.8"
 ENTRY = "photo-enhancer-local"
 TOOL_ID = "tool-akshay-photo-enhancer-local-cwgtd7ym"
 DIST = ROOT / "dist"
 MODELS = ROOT / "models"
 U2NETP_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
 U2NETP_MD5 = "8e83ca70e441ab06c318d82300c84806"
-_VENV_KEY = hashlib.sha1(f"{ROOT}-{platform.system()}-{platform.machine()}".encode("utf-8")).hexdigest()[:10]
+_VENV_KEY = hashlib.sha1(f"{ROOT}-{platform.system()}-{platform.machine()}-{VERSION}".encode("utf-8")).hexdigest()[:10]
 _TMP = Path(tempfile.gettempdir()) / f"anna-pyi-{ENTRY}-{_VENV_KEY}"
 VENV = _TMP / "venv"
 # Keep PyInstaller worktrees off OneDrive / cross-OS mounts (parallel Windows+WSL races).
 BUILD = _TMP / "build"
 
-# Keep the freeze lean: rembg + classical deps only (no torch/transformers from host site-packages).
-# Install onnxruntime explicitly instead of rembg[cpu] — under Rosetta x86_64 the
-# rembg[cpu] extra can pull numba/llvmlite and try to compile LLVM from source.
+# Slim Agent freeze: no rembg (pulls pymatting→llvmlite), no OpenCV (~125MB).
 DEPS = [
     "pyinstaller",
     "Pillow",
     "numpy",
-    "opencv-python-headless",
     "onnxruntime",
-    "rembg",
-    "filetype",
 ]
 # Native packages must come from wheels (esp. darwin-x86_64 under Rosetta).
 BINARY_ONLY = [
-    "llvmlite",
-    "numba",
     "onnxruntime",
     "numpy",
-    "opencv-python-headless",
     "Pillow",
 ]
+
+# Dropped from staging after PyInstaller — keeps archive small even if hooks pull them.
+STRIP_DIR_NAMES = {
+    "llvmlite",
+    "llvmlite.libs",
+    "numba",
+    "pymatting",
+    "scipy",
+    "scipy.libs",
+    "skimage",
+    "cv2",
+    "opencv_python_headless-",  # prefix match via startswith below
+    "rembg",
+    "jsonschema",
+    "jsonschema_specifications",
+    "pooch",
+    "setuptools",
+}
+STRIP_DIR_PREFIXES = (
+    "llvmlite",
+    "numba",
+    "pymatting",
+    "scipy",
+    "scikit_image",
+    "skimage",
+    "opencv",
+    "rembg",
+    "jsonschema",
+    "pooch",
+    "referencing",
+    "rpds",
+    "attrs-",
+    "filetype",
+)
+STRIP_FILE_GLOBS = (
+    "opencv_videoio_ffmpeg*.dll",
+    "opencv_videoio_ffmpeg*.so",
+    "opencv_videoio_ffmpeg*.dylib",
+)
 
 
 def platform_key() -> str:
@@ -233,6 +269,37 @@ def write_manifest(staging: Path, exe_name: str) -> None:
     )
 
 
+def slim_staging(staging: Path) -> None:
+    """Delete heavy optional trees that Agent download cannot afford."""
+    internal = staging / "_internal"
+    if not internal.is_dir():
+        return
+    for child in list(internal.iterdir()):
+        name = child.name
+        drop = name in STRIP_DIR_NAMES or any(name.startswith(p) for p in STRIP_DIR_PREFIXES)
+        if drop and child.exists():
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+            else:
+                child.unlink(missing_ok=True)
+            print(f"slim: removed {name}")
+    # onnxruntime ships large unused tool/transformers trees
+    for rel in (
+        "onnxruntime/tools",
+        "onnxruntime/datasets",
+        "onnxruntime/transformers",
+        "onnxruntime/quantization",
+    ):
+        p = internal / rel.replace("/", os.sep)
+        if p.exists():
+            shutil.rmtree(p, ignore_errors=True)
+            print(f"slim: removed {rel}")
+    for pattern in STRIP_FILE_GLOBS:
+        for p in internal.rglob(pattern):
+            p.unlink(missing_ok=True)
+            print(f"slim: removed {p.relative_to(internal)}")
+
+
 def archive(staging: Path, key: str) -> Path:
     """Pack onedir layout recursively (exe + _internal/ + sidecar files)."""
     DIST.mkdir(parents=True, exist_ok=True)
@@ -270,19 +337,28 @@ def main() -> int:
     staging = BUILD / "staging"
     staging.mkdir(parents=True)
 
-    meta_pkgs = [
-        "rembg",
-        "pymatting",
-        "pooch",
-        "onnxruntime",
-        "numpy",
-        "Pillow",
-        "opencv-python-headless",
-        "jsonschema",
-        "filetype",
-    ]
+    meta_pkgs = ["onnxruntime", "numpy", "Pillow"]
     # PyInstaller --add-data uses OS path separator between src and dest-in-bundle.
     add_data = f"{u2netp}{os.pathsep}models"
+    excludes = [
+        "torch",
+        "torchvision",
+        "transformers",
+        "tensorflow",
+        "sklearn",
+        "pandas",
+        "rembg",
+        "pymatting",
+        "cv2",
+        "scipy",
+        "skimage",
+        "llvmlite",
+        "numba",
+        "jsonschema",
+        "pooch",
+        "matplotlib",
+        "IPython",
+    ]
     cmd = [
         str(py),
         "-m",
@@ -301,25 +377,15 @@ def main() -> int:
         str(BUILD),
         "--hidden-import",
         "classical_ops",
-        "--collect-all",
-        "rembg",
-        "--collect-all",
+        "--collect-binaries",
+        "onnxruntime",
+        "--collect-submodules",
         "onnxruntime",
         "--add-data",
         add_data,
-        "--exclude-module",
-        "torch",
-        "--exclude-module",
-        "torchvision",
-        "--exclude-module",
-        "transformers",
-        "--exclude-module",
-        "tensorflow",
-        "--exclude-module",
-        "sklearn",
-        "--exclude-module",
-        "pandas",
     ]
+    for mod in excludes:
+        cmd.extend(["--exclude-module", mod])
     for pkg in meta_pkgs:
         cmd.extend(["--copy-metadata", pkg])
     cmd.append(str(ROOT / "photo_enhancer_local_plugin.py"))
@@ -343,12 +409,19 @@ def main() -> int:
         else:
             shutil.copy2(item, dest)
 
+    slim_staging(staging)
     assert_binary_matches_key(staging / exe_name, key)
     # Sidecar weights next to entrypoint (also still baked under _internal/models).
     shutil.copy2(u2netp, staging / "u2netp.onnx")
     write_manifest(staging, exe_name)
     out = archive(staging, key)
-    print(f"OK {out} arch={detect_binary_arch(staging / exe_name)}")
+    size_mb = out.stat().st_size / (1024 * 1024)
+    print(f"OK {out} arch={detect_binary_arch(staging / exe_name)} size_mb={size_mb:.1f}")
+    if size_mb > 55:
+        print(
+            f"WARNING: archive {size_mb:.1f}MB may still miss Agent ~50s download budget",
+            file=sys.stderr,
+        )
     return 0
 
 

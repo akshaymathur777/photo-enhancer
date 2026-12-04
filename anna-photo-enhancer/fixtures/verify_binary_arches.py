@@ -51,13 +51,13 @@ def extract_bytes(archive: Path, entry: str) -> bytes:
 
 CHECKS = [
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.7-darwin-arm64.tar.gz",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-darwin-arm64.tar.gz",
         "photo-enhancer-local",
         "arm64",
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.7-darwin-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-darwin-x86_64.tar.gz",
         "photo-enhancer-local",
         "x86_64",
         macho,
@@ -75,7 +75,7 @@ CHECKS = [
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.7-linux-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-linux-x86_64.tar.gz",
         "photo-enhancer-local",
         "x86_64",
         elf,
@@ -87,7 +87,7 @@ CHECKS = [
         elf,
     ),
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.7-windows-x86_64.zip",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-windows-x86_64.zip",
         "photo-enhancer-local.exe",
         "x86_64",
         pe,
