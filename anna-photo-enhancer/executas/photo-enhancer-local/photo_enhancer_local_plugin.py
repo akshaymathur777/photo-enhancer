@@ -9,7 +9,8 @@ from typing import Any
 
 import classical_ops as ops
 
-NAME = "tool-akshay-photo-enhancer-local-cwgtd7ym"
+# User-visible protocol name — never the minted tool_id (contains handle).
+NAME = "photo-enhancer-local"
 VERSION = "0.1.8"
 
 _LOOK_ENUM = sorted(ops.list_looks())

@@ -8,8 +8,9 @@ import threading
 import uuid
 from typing import Any
 
-NAME = "tool-dev-photo-enhancer"
-VERSION = "0.1.6"
+# User-visible protocol name — never the minted tool_id (contains handle).
+NAME = "photo-enhancer"
+VERSION = "0.1.7"
 
 PROMPTS = {
     "enhance": (
