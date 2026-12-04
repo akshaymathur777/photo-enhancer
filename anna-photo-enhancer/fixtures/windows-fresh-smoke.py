@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 import zlib
 from pathlib import Path
@@ -21,9 +22,11 @@ ARCHIVE = (
     / "executas"
     / "photo-enhancer-local"
     / "dist"
-    / "photo-enhancer-local-0.1.6-windows-x86_64.zip"
+    / "photo-enhancer-local-0.1.7-windows-x86_64.zip"
 )
 EXE = "photo-enhancer-local.exe"
+# Agent readiness historically ~50s; onedir cold health must stay under this.
+AGENT_HEALTH_BUDGET_S = 45.0
 
 
 def tiny_png_b64() -> str:
@@ -58,6 +61,43 @@ def main() -> int:
         if not exe.is_file():
             print(f"MISSING entrypoint {exe}", file=sys.stderr)
             return 3
+
+        # Separate cold health probe — mirrors Agent install/Repair readiness.
+        health_req = (
+            json.dumps({"jsonrpc": "2.0", "method": "initialize", "id": 10, "params": {}})
+            + "\n"
+            + json.dumps({"jsonrpc": "2.0", "method": "health", "id": 11})
+            + "\n"
+        )
+        print(f"RUNNING {exe} ({exe.stat().st_size} bytes)")
+        t0 = time.perf_counter()
+        health_proc = subprocess.run(
+            [str(exe)],
+            input=health_req,
+            text=True,
+            capture_output=True,
+            timeout=AGENT_HEALTH_BUDGET_S,
+            cwd=td_path,
+        )
+        health_s = time.perf_counter() - t0
+        print(f"COLD_HEALTH_S={health_s:.2f} budget={AGENT_HEALTH_BUDGET_S}")
+        if health_proc.returncode != 0:
+            print("HEALTH STDERR:", health_proc.stderr[-2000:], file=sys.stderr)
+            return 6
+        health_ok = False
+        for line in health_proc.stdout.splitlines():
+            try:
+                msg = json.loads(line.strip())
+            except json.JSONDecodeError:
+                continue
+            if msg.get("id") == 11 and (msg.get("result") or {}).get("status") == "ready":
+                health_ok = True
+        if not health_ok:
+            print("HEALTH FAIL:", health_proc.stdout[-2000:], file=sys.stderr)
+            return 7
+        if health_s > AGENT_HEALTH_BUDGET_S:
+            print(f"HEALTH TOO SLOW: {health_s:.2f}s > {AGENT_HEALTH_BUDGET_S}s", file=sys.stderr)
+            return 8
 
         b64 = tiny_png_b64()
         reqs = [
@@ -94,7 +134,6 @@ def main() -> int:
             },
         ]
         stdin = "\n".join(json.dumps(r) for r in reqs) + "\n"
-        print(f"RUNNING {exe} ({exe.stat().st_size} bytes)")
         proc = subprocess.run(
             [str(exe)],
             input=stdin,

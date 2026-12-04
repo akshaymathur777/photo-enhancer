@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: tool-dev-photo-enhancer-local
-Version: 0.1.0
+Version: 0.1.7
 Summary: Option B classical local Photo Enhancer Executa
 Requires-Python: >=3.10
 Requires-Dist: numpy>=1.26

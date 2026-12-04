@@ -1,4 +1,12 @@
-"""Build a PyInstaller onefile archive for the local classical Executa."""
+"""Build a PyInstaller onedir archive for the local classical Executa.
+
+Agent install readiness historically times out around ~50s. PyInstaller
+``--onefile`` cold-starts this rembg/onnx bundle in ~70–80s on Windows
+(unpacking a ~170MB payload to a temp dir before health can answer), so
+Repair shows Failed even though health itself is instant once the process
+is up. ``--onedir`` keeps libs on disk next to the entrypoint and brings
+cold health well under the Agent budget.
+"""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.6"
+VERSION = "0.1.7"
 ENTRY = "photo-enhancer-local"
 TOOL_ID = "tool-akshay-photo-enhancer-local-cwgtd7ym"
 DIST = ROOT / "dist"
@@ -226,21 +234,23 @@ def write_manifest(staging: Path, exe_name: str) -> None:
 
 
 def archive(staging: Path, key: str) -> Path:
+    """Pack onedir layout recursively (exe + _internal/ + sidecar files)."""
     DIST.mkdir(parents=True, exist_ok=True)
+    files = [p for p in staging.rglob("*") if p.is_file()]
     if key.startswith("windows"):
         out = DIST / f"{ENTRY}-{VERSION}-{key}.zip"
         if out.exists():
             out.unlink()
         with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for p in staging.iterdir():
-                zf.write(p, arcname=p.name)
+            for p in files:
+                zf.write(p, arcname=str(p.relative_to(staging)).replace("\\", "/"))
         return out
     out = DIST / f"{ENTRY}-{VERSION}-{key}.tar.gz"
     if out.exists():
         out.unlink()
     with tarfile.open(out, "w:gz") as tf:
-        for p in staging.iterdir():
-            tf.add(p, arcname=p.name)
+        for p in files:
+            tf.add(p, arcname=str(p.relative_to(staging)).replace("\\", "/"))
     return out
 
 
@@ -279,7 +289,8 @@ def main() -> int:
         "PyInstaller",
         "--noconfirm",
         "--clean",
-        "--onefile",
+        # onedir: avoid 70s+ onefile unpack before Agent health probe.
+        "--onedir",
         "--name",
         ENTRY,
         "--distpath",
@@ -314,15 +325,26 @@ def main() -> int:
     cmd.append(str(ROOT / "photo_enhancer_local_plugin.py"))
     subprocess.check_call(cmd, cwd=ROOT)
 
-    built = BUILD / "pyi" / exe_name
+    # PyInstaller --onedir emits dist/<name>/<name>[.exe] + _internal/
+    built_dir = BUILD / "pyi" / ENTRY
+    built = built_dir / exe_name
     if not built.exists():
-        built = BUILD / "pyi" / ENTRY
+        built = built_dir / ENTRY
     if not built.exists():
-        raise SystemExit(f"pyinstaller output missing under {BUILD / 'pyi'}")
+        raise SystemExit(f"pyinstaller onedir output missing under {built_dir}")
 
-    shutil.copy2(built, staging / exe_name)
+    # Flatten onedir into staging root so entrypoint stays archive-root.
+    for item in built_dir.iterdir():
+        dest = staging / item.name
+        if item.is_dir():
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(item, dest)
+        else:
+            shutil.copy2(item, dest)
+
     assert_binary_matches_key(staging / exe_name, key)
-    # Also ship flat weights next to the entrypoint for non-_MEIPASS installs.
+    # Sidecar weights next to entrypoint (also still baked under _internal/models).
     shutil.copy2(u2netp, staging / "u2netp.onnx")
     write_manifest(staging, exe_name)
     out = archive(staging, key)
