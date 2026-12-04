@@ -79,12 +79,25 @@ test("enhance prefers declared local_enhance before optional host edit", () => {
 test("remove_bg prefers local_remove_bg; canvas modes use browser ops", () => {
   assert.match(appJs, /local_remove_bg/);
   assert.match(appJs, /Done — background removed locally\. You can download the result\./);
-  assert.match(appJs, /uv pip install \"rembg\[cpu\]\"/);
+  assert.match(appJs, /Reliclear → Repair/);
+  assert.match(appJs, /LOCAL_TOOL_REPAIR_COPY/);
+  assert.doesNotMatch(appJs, /uv pip install \"rembg\[cpu\]\"/);
   assert.match(appJs, /from \"\.\/canvas_ops\.js\"/);
   assert.match(appJs, /engine:\s*"canvas"/);
   assert.match(canvasOps, /export async function adjustImage/);
   assert.match(canvasOps, /export async function cropImage/);
   assert.match(canvasOps, /export async function applyLook/);
+});
+
+test("UI surfaces Edit/Looks/Effects discoverability chrome", () => {
+  assert.match(indexHtml, /id="discover-hint"/);
+  assert.match(indexHtml, /data-cat="edit"/);
+  assert.match(indexHtml, /cat-sub/);
+  assert.match(indexHtml, /id="cat-help"/);
+  assert.match(appJs, /CATEGORY_HELP/);
+  assert.match(appJs, /DISCOVER_STORAGE_KEY/);
+  assert.match(appJs, /maybeShowDiscoverHint/);
+  assert.match(appJs, /More than Clean|CATEGORY_HELP/);
 });
 
 test("Process button disabled while running", () => {

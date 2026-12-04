@@ -35,7 +35,11 @@ MANIFEST = {
     "tools": [
         {
             "name": "list_modes",
-            "description": "List Photo Enhancer modes available in the App UI and via tools.",
+            "description": (
+                "List Reliclear modes (Enhance, Remove BG, Edit, Looks, Effects). "
+                "After listing, call open_app_view with view 'main' so the user can "
+                "upload a local file and use Edit / Looks / Effects in the App UI."
+            ),
             "parameters": {
                 "type": "object",
                 "properties": {},
@@ -199,13 +203,18 @@ def invoke(method: str, args: dict[str, Any], context: dict[str, Any] | None = N
                     {"id": "prism", "label": "Prism", "path": "ui_canvas"},
                 ],
                 "ui_hint": (
-                    "Prefer open_app_view('main') so the user can upload a local file. "
-                    "Enhance + Remove BG run via local Executa (host image.edit optional). "
-                    "Adjust / Looks / Denoise also have local Executa tools (local_adjust, "
-                    "local_style, local_denoise) for Agent chat; crop/effects remain UI canvas. "
-                    "Remove object, Upscale (Real-ESRGAN), Portrait AI, Stamp, Batch, and "
-                    "generative inpaint remain desktop-only in this release."
+                    "Next step: call open_app_view with view 'main' to open Reliclear. "
+                    "Users discover Edit / Looks / Effects there (crop, adjust, 12 looks, "
+                    "blur/vignette/grain/prism). Enhance + Remove BG run via the local "
+                    "Executa (host image.edit optional). Agent chat can also use "
+                    "local_adjust / local_style / local_denoise. Remove object, Upscale "
+                    "(Real-ESRGAN), Portrait AI, Stamp, Batch, and generative inpaint "
+                    "remain desktop-only in this release."
                 ),
+                "preferred_action": {
+                    "name": "open_app_view",
+                    "arguments": {"view": "main"},
+                },
                 "deferred": [
                     "remove_object",
                     "upscale",

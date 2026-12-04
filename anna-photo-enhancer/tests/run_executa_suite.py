@@ -95,6 +95,15 @@ def main() -> int:
     check("list_modes shipped ids", expected.issubset(mode_ids), str(mode_ids))
     deferred = ((data or {}).get("data") or {}).get("deferred") or []
     check("list_modes deferred includes remove_object", "remove_object" in deferred, str(deferred))
+    ui_hint = str(((data or {}).get("data") or {}).get("ui_hint") or "")
+    preferred = ((data or {}).get("data") or {}).get("preferred_action") or {}
+    check("list_modes ui_hint open_app_view", "open_app_view" in ui_hint, ui_hint)
+    check(
+        "list_modes preferred_action open_app_view",
+        preferred.get("name") == "open_app_view"
+        and (preferred.get("arguments") or {}).get("view") == "main",
+        str(preferred),
+    )
 
     cases = [
         (
@@ -155,6 +164,8 @@ def main() -> int:
         "open_app_view" in enh_desc or "App UI" in enh_desc,
         enh_desc,
     )
+    lm_desc = (by_name.get("list_modes") or {}).get("description") or ""
+    check("list_modes describe nudges open_app_view", "open_app_view" in lm_desc, lm_desc)
     ro_desc = (by_name.get("remove_object") or {}).get("description") or ""
     check("remove_object describe is honest", "not available" in ro_desc.lower(), ro_desc)
 

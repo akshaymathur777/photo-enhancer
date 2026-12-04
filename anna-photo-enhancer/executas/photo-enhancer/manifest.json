@@ -9,7 +9,7 @@
   "tools": [
     {
       "name": "list_modes",
-      "description": "List Reliclear modes available in the App UI and via tools (Enhance, Remove BG, Edit, Looks, Effects).",
+      "description": "List Reliclear modes (Enhance, Remove BG, Edit, Looks, Effects). After listing, call open_app_view with view 'main' so the user can upload and use Edit / Looks / Effects.",
       "parameters": {
         "type": "object",
         "properties": {},

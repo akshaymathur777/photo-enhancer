@@ -20,12 +20,33 @@
       </header>
 
       <section class="panel controls">
-        <div class="cats" role="tablist" aria-label="Tool category">
-          <button type="button" class="cat" data-cat="clean" aria-selected="true">Clean</button>
-          <button type="button" class="cat" data-cat="edit" aria-selected="false">Edit</button>
-          <button type="button" class="cat" data-cat="looks" aria-selected="false">Looks</button>
-          <button type="button" class="cat" data-cat="effects" aria-selected="false">Effects</button>
+        <div class="discover" id="discover-hint" hidden>
+          <p>
+            <strong>More than Clean:</strong> open <em>Edit</em> (crop/adjust),
+            <em>Looks</em> (12 presets), or <em>Effects</em> (blur/vignette/grain/prism).
+          </p>
+          <button type="button" class="discover-dismiss" id="discover-dismiss" aria-label="Dismiss tip">Got it</button>
         </div>
+
+        <div class="cats" role="tablist" aria-label="Tool category">
+          <button type="button" class="cat" data-cat="clean" aria-selected="true">
+            <span class="cat-label">Clean</span>
+            <span class="cat-sub">Enhance · BG</span>
+          </button>
+          <button type="button" class="cat" data-cat="edit" aria-selected="false">
+            <span class="cat-label">Edit</span>
+            <span class="cat-sub">Crop · Adjust</span>
+          </button>
+          <button type="button" class="cat" data-cat="looks" aria-selected="false">
+            <span class="cat-label">Looks</span>
+            <span class="cat-sub">12 presets</span>
+          </button>
+          <button type="button" class="cat" data-cat="effects" aria-selected="false">
+            <span class="cat-label">Effects</span>
+            <span class="cat-sub">Blur · Grain</span>
+          </button>
+        </div>
+        <p class="cat-help" id="cat-help">Enhance clarity or remove the background.</p>
 
         <div class="modes" id="modes" role="group" aria-label="Edit mode"></div>
         <p class="mode-help" id="mode-help">Improve clarity, color, and detail.</p>

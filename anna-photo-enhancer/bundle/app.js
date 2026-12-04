@@ -22,6 +22,19 @@ const CATEGORIES = {
   effects: ["blur", "vignette", "grain", "prism"],
 };
 
+const CATEGORY_HELP = {
+  clean: "Enhance clarity or remove the background (local Agent tool).",
+  edit: "Crop, rotate/flip, adjust, sharpen, denoise, or restore in the browser.",
+  looks: "Apply one of 12 classical look presets (cinematic, vintage, vivid…).",
+  effects: "Add blur, vignette, film grain, or prism — all in-browser.",
+};
+
+const DISCOVER_STORAGE_KEY = "reliclear:discover_hint_v1";
+const LOCAL_TOOL_REPAIR_COPY =
+  "Enhance and Remove background need the Reliclear local tool. " +
+  "In Anna Agent, open Reliclear → Repair (or reinstall the app) so photo-enhancer-local installs, " +
+  "then try again. Edit / Looks / Effects still work in the browser.";
+
 const MODES = {
   enhance: {
     label: "Enhance",
@@ -434,18 +447,31 @@ function isHostEditUnavailable(err) {
   );
 }
 
+function isLocalToolMissingError(err) {
+  const { blob } = hostErrorBlob(err);
+  if (/APP_NOT_GRANTED|not granted|missing.?grant/i.test(blob)) return false;
+  return (
+    /Local tool .* unavailable|tools\.invoke is not available|photo-enhancer-local|Repair \(or reinstall\)|rembg.*(not|missing|unavailable)|local Reliclear tools|DENIED|NOT_FOUND|unknown.*tool|invalid.*tool|not a declared|permission_denied/i.test(
+      blob
+    ) || isToolUnavailableError(err)
+  );
+}
+
 function formatHostError(err) {
   const { raw, code, blob } = hostErrorBlob(err);
+  if (/APP_NOT_GRANTED|not granted|missing.?grant/i.test(blob)) {
+    return (
+      "Reliclear needs image-edit permission. " +
+      "Enable grants for this app in Anna, then try again."
+    );
+  }
+  if (isLocalToolMissingError(err) && !isHostEditUnavailable(err)) {
+    return LOCAL_TOOL_REPAIR_COPY;
+  }
   if (isHostEditUnavailable(err) || /cloudflare/i.test(blob)) {
     return (
       "Platform image edit is temporarily unavailable (upload succeeded). " +
       "Please try again later."
-    );
-  }
-  if (/APP_NOT_GRANTED|not granted|missing.?grant|permission denied|ACL/i.test(blob)) {
-    return (
-      "Reliclear needs image-edit permission. " +
-      "Enable grants for this app in Anna, then try again."
     );
   }
   if (/APP_INVALID_REQUEST|unsupported.*(image|type|format)|mime/i.test(blob)) {
@@ -509,7 +535,10 @@ async function invokeLocalTool(anna, method, args) {
       throw e;
     }
   }
-  throw lastErr || new Error(`Local tool ${method} unavailable.`);
+  if (lastErr && isToolUnavailableError(lastErr)) {
+    throw new Error(LOCAL_TOOL_REPAIR_COPY);
+  }
+  throw lastErr || new Error(LOCAL_TOOL_REPAIR_COPY);
 }
 
 async function uploadImage(anna, file) {
@@ -627,8 +656,11 @@ async function main() {
   const beforeStage = document.getElementById("before-stage");
   const afterStage = document.getElementById("after-stage");
   const modeHelp = document.getElementById("mode-help");
+  const catHelp = document.getElementById("cat-help");
   const modesEl = document.getElementById("modes");
   const optionsEl = document.getElementById("options");
+  const discoverHint = document.getElementById("discover-hint");
+  const discoverDismiss = document.getElementById("discover-dismiss");
   const catBtns = [...document.querySelectorAll(".cat")];
 
   let anna = null;
@@ -813,11 +845,45 @@ async function main() {
       mode = CATEGORIES[category][0];
     }
     renderModes();
+    if (catHelp) catHelp.textContent = CATEGORY_HELP[category] || "";
     if (modeHelp) modeHelp.textContent = MODES[mode].help;
     renderOptions();
     const eng = MODES[mode]?.engine;
     runBtn.textContent = eng === "canvas_instant" ? "Use buttons above" : "Process photo";
     runBtn.disabled = !canProcess() || eng === "canvas_instant";
+  }
+
+  async function markDiscoverSeen() {
+    if (discoverHint) discoverHint.hidden = true;
+    try {
+      localStorage.setItem(DISCOVER_STORAGE_KEY, "1");
+    } catch {
+      /* ignore quota / private mode */
+    }
+    try {
+      await anna?.storage?.set?.({ key: DISCOVER_STORAGE_KEY, value: { at: Date.now() } });
+    } catch {
+      /* storage is best-effort */
+    }
+  }
+
+  async function maybeShowDiscoverHint() {
+    if (!discoverHint) return;
+    let seen = false;
+    try {
+      seen = localStorage.getItem(DISCOVER_STORAGE_KEY) === "1";
+    } catch {
+      seen = false;
+    }
+    if (!seen) {
+      try {
+        const stored = await anna?.storage?.get?.({ key: DISCOVER_STORAGE_KEY });
+        seen = Boolean(stored?.value);
+      } catch {
+        /* ignore */
+      }
+    }
+    discoverHint.hidden = seen;
   }
 
   async function setWorkingFile(next, { note = "", keepAfter = false } = {}) {
@@ -890,6 +956,12 @@ async function main() {
     btn.addEventListener("click", () => {
       category = btn.dataset.cat;
       syncModeUi();
+      if (category !== "clean") void markDiscoverSeen();
+    });
+  }
+  if (discoverDismiss) {
+    discoverDismiss.addEventListener("click", () => {
+      void markDiscoverSeen();
     });
   }
   syncModeUi();
@@ -926,6 +998,7 @@ async function main() {
       .then(() => anna.window.set_title({ title: "Reliclear" }))
       .then(() => anna.window.ready?.({}))
       .catch(() => {});
+    void maybeShowDiscoverHint();
   } catch {
     hostOptional = true;
     setStatus(
@@ -934,6 +1007,7 @@ async function main() {
       true
     );
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
+    void maybeShowDiscoverHint();
   }
 
   runBtn.addEventListener("click", async () => {
@@ -1045,15 +1119,11 @@ async function main() {
           model: EDIT_MODEL,
         });
       } catch (editErr) {
-        if (mode === "remove_bg" && isHostEditUnavailable(editErr)) {
-          throw new Error(
-            "Platform image edit is temporarily unavailable, and local rembg is not available. " +
-              'Install with: uv pip install "rembg[cpu]" in executas/photo-enhancer-local'
-          );
-        }
         if (isHostEditUnavailable(editErr)) {
           throw new Error(
-            "Local Reliclear tools and Anna photo-edit are both unavailable right now. Please try again later."
+            "Platform image edit is temporarily unavailable, and the Reliclear local tool is missing. " +
+              "In Anna Agent, open Reliclear → Repair (or reinstall), then try Enhance / Remove BG again. " +
+              "Edit / Looks / Effects still work in the browser."
           );
         }
         throw editErr;
