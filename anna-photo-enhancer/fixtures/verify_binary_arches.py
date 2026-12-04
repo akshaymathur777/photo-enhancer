@@ -63,13 +63,13 @@ CHECKS = [
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.5-darwin-arm64.tar.gz",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-darwin-arm64.tar.gz",
         "photo-enhancer",
         "arm64",
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.5-darwin-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-darwin-x86_64.tar.gz",
         "photo-enhancer",
         "x86_64",
         macho,
@@ -81,7 +81,7 @@ CHECKS = [
         elf,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.5-linux-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-linux-x86_64.tar.gz",
         "photo-enhancer",
         "x86_64",
         elf,
@@ -93,7 +93,7 @@ CHECKS = [
         pe,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.5-windows-x86_64.zip",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-windows-x86_64.zip",
         "photo-enhancer.exe",
         "x86_64",
         pe,
