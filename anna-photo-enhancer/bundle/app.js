@@ -160,8 +160,12 @@ const DEFAULT_OPTS = {
 const INLINE_SOFT_LIMIT = 7.5 * 1024 * 1024;
 // Forum #400 interim: GPT Image 2 edit route broken until ~2026-10-30 host rollout.
 const EDIT_MODEL = "fal-ai/nano-banana-2";
-/** Longest edge for HEIC→JPEG; matches typical enhance/upload size and speeds WASM decode. */
-const HEIC_MAX_EDGE = 2048;
+/**
+ * Longest edge before HEIC convert / local PNG encode / upload.
+ * Matches local Executa PROCESS_MAX_EDGE — skips work when already smaller.
+ */
+const PROCESS_MAX_EDGE = 2048;
+const HEIC_MAX_EDGE = PROCESS_MAX_EDGE;
 const JPEG_QUALITY = 0.85;
 const ACCEPTED_EXT = /\.(jpe?g|png|webp|hei[cf])$/i;
 const HEIC_MIME = /^image\/hei[cf]$/i;
@@ -236,6 +240,8 @@ function isAcceptedImageFile(file) {
 let heic2anyLoader = null;
 /** Cache HEIC→JPEG by original File identity so preview + process never convert twice. */
 const heicJpegCache = new WeakMap();
+/** Cache PNG-b64 for a working File so retry Process skips bitmap→PNG re-encode. */
+const pngB64Cache = new WeakMap();
 
 /** Lazy-load vendored heic2any (UMD → window.heic2any) only when needed. */
 function loadHeic2Any() {
@@ -387,26 +393,46 @@ async function ensureProcessableImage(file) {
   }
 }
 
-/** Re-encode any image File as PNG base64 for local classical tools. */
+/**
+ * Re-encode any image File as PNG base64 for local classical tools.
+ * Caps longest edge to PROCESS_MAX_EDGE and caches by File so preview→process
+ * / retry Process share one bitmap→PNG round-trip (no double encode).
+ */
 async function fileToPngBase64(file) {
-  // Always go through bitmap→canvas so truncated / odd PNGs become PIL-safe.
-  const bitmap = await createImageBitmap(file);
+  const cached = pngB64Cache.get(file);
+  if (cached) return cached;
+
+  const encoding = (async () => {
+    // Always go through bitmap→canvas so truncated / odd PNGs become PIL-safe.
+    const bitmap = await createImageBitmap(file);
+    try {
+      const size = fitWithinMaxEdge(bitmap.width, bitmap.height, PROCESS_MAX_EDGE);
+      const canvas = document.createElement("canvas");
+      canvas.width = size.width;
+      canvas.height = size.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas unavailable for PNG re-encode.");
+      ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error("PNG encode failed."))),
+          "image/png"
+        );
+      });
+      return fileToBase64(blob);
+    } finally {
+      bitmap.close?.();
+    }
+  })();
+
+  pngB64Cache.set(file, encoding);
   try {
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Canvas unavailable for PNG re-encode.");
-    ctx.drawImage(bitmap, 0, 0);
-    const blob = await new Promise((resolve, reject) => {
-      canvas.toBlob(
-        (b) => (b ? resolve(b) : reject(new Error("PNG encode failed."))),
-        "image/png"
-      );
-    });
-    return fileToBase64(blob);
-  } finally {
-    bitmap.close?.();
+    const b64 = await encoding;
+    pngB64Cache.set(file, b64);
+    return b64;
+  } catch (err) {
+    pngB64Cache.delete(file);
+    throw err;
   }
 }
 
@@ -1060,7 +1086,12 @@ async function main() {
             status,
             mode === "enhance" ? "Enhancing locally…" : "Removing background locally…"
           );
-          const image_png_b64 = await fileToPngBase64(file);
+          // Reuse HEIC→JPEG session cache when process still holds the original File.
+          const processFile = await ensureProcessableImage(file);
+          if (processFile !== file) {
+            await setWorkingFile(processFile, { note: " (converted from HEIC)", keepAfter: true });
+          }
+          const image_png_b64 = await fileToPngBase64(processFile);
           const localOut = await invokeLocalTool(anna, localMethod, {
             image_png_b64,
             ...localArgs,
@@ -1105,7 +1136,8 @@ async function main() {
       }
 
       setStatus(status, "Uploading photo…");
-      const uploaded = await uploadImage(anna, file);
+      const uploadFile = await ensureProcessableImage(file);
+      const uploaded = await uploadImage(anna, uploadFile);
       const imageUrl = uploadUrl(uploaded);
       if (!imageUrl) throw new Error("Upload succeeded but no download URL was returned.");
 

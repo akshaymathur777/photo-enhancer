@@ -1,7 +1,7 @@
 {
   "slug": "photo-enhancer-local",
   "name": "Photo Enhancer Local",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "executa_type": "tool",
   "description": "Local classical enhance/adjust/looks/denoise and baked u2netp remove-bg (slim onnxruntime freeze) for Reliclear when host image.edit is unavailable.",
   "tool_id": "tool-dev-photo-enhancer-local",

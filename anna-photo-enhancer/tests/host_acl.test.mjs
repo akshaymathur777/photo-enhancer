@@ -94,7 +94,7 @@ test("mountBundle allows storage.set; chat ACL depends on schema era", async () 
 });
 
 test("tools.invoke for bundled handle is ACL-allowed (via required_executas fallback)", async () => {
-  // Required local executa is bundled:photo-enhancer-local; host photo-enhancer is optional.
+  // Required host executa is bundled:photo-enhancer; local rembg package is optional.
   const h = await mountBundle({
     manifest,
     mocks: {

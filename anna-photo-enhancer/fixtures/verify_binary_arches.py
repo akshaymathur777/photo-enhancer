@@ -51,49 +51,49 @@ def extract_bytes(archive: Path, entry: str) -> bytes:
 
 CHECKS = [
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-darwin-arm64.tar.gz",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.9-darwin-arm64.tar.gz",
         "photo-enhancer-local",
         "arm64",
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-darwin-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.9-darwin-x86_64.tar.gz",
         "photo-enhancer-local",
         "x86_64",
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-darwin-arm64.tar.gz",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.8-darwin-arm64.tar.gz",
         "photo-enhancer",
         "arm64",
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-darwin-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.8-darwin-x86_64.tar.gz",
         "photo-enhancer",
         "x86_64",
         macho,
     ),
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-linux-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.9-linux-x86_64.tar.gz",
         "photo-enhancer-local",
         "x86_64",
         elf,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-linux-x86_64.tar.gz",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.8-linux-x86_64.tar.gz",
         "photo-enhancer",
         "x86_64",
         elf,
     ),
     (
-        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.8-windows-x86_64.zip",
+        ROOT / "executas/photo-enhancer-local/dist/photo-enhancer-local-0.1.9-windows-x86_64.zip",
         "photo-enhancer-local.exe",
         "x86_64",
         pe,
     ),
     (
-        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.6-windows-x86_64.zip",
+        ROOT / "executas/photo-enhancer/dist/photo-enhancer-0.1.8-windows-x86_64.zip",
         "photo-enhancer.exe",
         "x86_64",
         pe,

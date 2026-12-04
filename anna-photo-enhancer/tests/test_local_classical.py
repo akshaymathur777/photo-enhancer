@@ -89,6 +89,38 @@ class ClassicalOpsTests(unittest.TestCase):
         back = ops.decode_image_b64(b64)
         self.assertEqual(back.size, img.size)
 
+    def test_cap_longest_edge_noop_and_downscale(self):
+        from PIL import Image
+
+        small = Image.new("RGB", (800, 600), (10, 20, 30))
+        self.assertIs(ops.cap_longest_edge(small), small)
+        big = Image.new("RGB", (4000, 3000), (10, 20, 30))
+        capped = ops.cap_longest_edge(big)
+        self.assertEqual(max(capped.size), ops.PROCESS_MAX_EDGE)
+        self.assertEqual(capped.size, (2048, 1536))
+
+    def test_u2netp_session_reused_across_calls(self):
+        model = next((p for p in ops.bundled_u2netp_candidates() if p.is_file()), None)
+        if model is None:
+            cached = Path.home() / ".u2net" / "u2netp.onnx"
+            alt = Path.home() / ".rembg" / "models" / "u2netp" / "u2netp.onnx"
+            if not cached.is_file() and not alt.is_file():
+                self.skipTest("u2netp.onnx not available for session reuse test")
+        try:
+            import onnxruntime  # noqa: F401
+        except ImportError:
+            self.skipTest("onnxruntime not installed")
+        img = ops.decode_image_b64(_sample_png_b64())
+        ops._u2netp_session = None
+        ops._u2netp_input_name = None
+        out1 = ops.remove_bg_u2netp(img)
+        sess1 = ops._u2netp_session
+        out2 = ops.remove_bg_u2netp(img)
+        self.assertIs(ops._u2netp_session, sess1)
+        self.assertEqual(out1.size, img.size)
+        self.assertEqual(out2.size, img.size)
+        self.assertIn(out1.mode, ("RGBA", "LA", "PA"))
+
     def test_remove_bg_lite_when_rembg_present(self):
         try:
             import rembg  # noqa: F401

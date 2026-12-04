@@ -130,6 +130,14 @@ test("UI accepts HEIC/HEIF and converts before process", () => {
   assert.match(appJs, /Converting HEIC to JPEG/);
 });
 
+test("process path caps size, caches HEIC/PNG, skips double encode", () => {
+  assert.match(appJs, /PROCESS_MAX_EDGE\s*=\s*2048/);
+  assert.match(appJs, /heicJpegCache/);
+  assert.match(appJs, /pngB64Cache/);
+  assert.match(appJs, /fitWithinMaxEdge\(bitmap\.width, bitmap\.height, PROCESS_MAX_EDGE\)/);
+  assert.match(appJs, /ensureProcessableImage\(file\)/);
+});
+
 test("enhance mode help does not mention local polish outage copy", () => {
   assert.doesNotMatch(appJs, /local polish if Anna photo-edit is down/);
   assert.match(appJs, /Improve clarity, color, and detail\./);

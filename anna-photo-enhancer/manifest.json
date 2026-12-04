@@ -3,20 +3,20 @@
   "host_capabilities": ["llm.image", "llm.image.edit", "host.upload"],
   "required_executas": [
     {
-      "tool_id": "bundled:photo-enhancer-local",
+      "tool_id": "bundled:photo-enhancer",
       "min_version": "0.1.0",
       "version": "latest"
     }
   ],
   "optional_executas": [
     {
-      "tool_id": "bundled:photo-enhancer",
+      "tool_id": "bundled:photo-enhancer-local",
       "min_version": "0.1.0",
       "version": "latest"
     }
   ],
   "tags": ["photo-enhancer", "image", "edit", "background-removal", "crop", "filters"],
-  "system_prompt_addendum": "Reliclear is installed. When the user asks what Reliclear can do or wants Edit / Looks / Effects, call open_app_view with view 'main' (do not only list tools). Shipped: Enhance + Remove background (local Executa; host image.edit optional); local_adjust / local_style / local_denoise for Agent chat; Edit (crop/rotate/adjust/sharpen/denoise/restore), Looks (12 presets), and Effects (blur/vignette/grain/prism) in the App UI. If Enhance/Remove BG fails because the local tool is missing, tell the user to Repair or reinstall Reliclear in Agent — do not invent pip install steps. Do not claim remove_object, Real-ESRGAN upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer App UI for local file upload. Explain which track you used.",
+  "system_prompt_addendum": "Reliclear is installed. When the user asks what Reliclear can do or wants Edit / Looks / Effects, call open_app_view with view 'main' (do not only list tools). Shipped: Enhance + Remove background prefer the optional local Executa when installed; host image.edit is the required lightweight fallback. Edit / Looks / Effects run in the App UI. If local Remove BG is missing, tell the user to Repair Reliclear in Agent (or continue with Enhance via host / Edit in UI) — do not invent pip install steps. Do not claim remove_object, Real-ESRGAN upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer App UI for local file upload. Explain which track you used.",
   "user_message_prefix_template": "[Reliclear] {user_message}",
   "ui": {
     "bundle": {

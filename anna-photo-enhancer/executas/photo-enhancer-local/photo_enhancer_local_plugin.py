@@ -11,7 +11,7 @@ import classical_ops as ops
 
 # User-visible protocol name — never the minted tool_id (contains handle).
 NAME = "photo-enhancer-local"
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 
 _LOOK_ENUM = sorted(ops.list_looks())
 
@@ -191,7 +191,7 @@ def invoke(method: str, args: dict[str, Any]) -> dict[str, Any]:
             if not b64:
                 return {"success": False, "error": "image_png_b64 required"}
             strength = float(args.get("strength", 1.0))
-            img = ops.decode_image_b64(b64)
+            img = ops.cap_longest_edge(ops.decode_image_b64(b64))
             out = ops.auto_enhance(img, strength=strength)
             return {
                 "success": True,
@@ -259,7 +259,7 @@ def invoke(method: str, args: dict[str, Any]) -> dict[str, Any]:
             if not b64:
                 return {"success": False, "error": "image_png_b64 required"}
             model_key = args.get("model_key") or "lite"
-            img = ops.decode_image_b64(b64)
+            img = ops.cap_longest_edge(ops.decode_image_b64(b64))
             out = ops.remove_bg_rembg(img, model_key=str(model_key))
             return {
                 "success": True,

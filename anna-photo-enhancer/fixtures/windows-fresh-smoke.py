@@ -22,7 +22,7 @@ ARCHIVE = (
     / "executas"
     / "photo-enhancer-local"
     / "dist"
-    / "photo-enhancer-local-0.1.8-windows-x86_64.zip"
+    / "photo-enhancer-local-0.1.9-windows-x86_64.zip"
 )
 EXE = "photo-enhancer-local.exe"
 # Agent readiness historically ~50s; onedir cold health must stay under this.

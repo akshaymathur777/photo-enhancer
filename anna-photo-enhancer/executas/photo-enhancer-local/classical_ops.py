@@ -12,6 +12,16 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
 
+# Longest-edge cap before enhance/rembg. Matches UI HEIC/process sizing; skips
+# work on phone/camera originals already smaller than this.
+PROCESS_MAX_EDGE = 2048
+
+# Warm ONNX / rembg sessions across invokes in the same process (Agent keeps
+# the Executa alive). Lazily created on first local_remove_bg only.
+_u2netp_session: Any = None
+_u2netp_input_name: str | None = None
+_rembg_sessions: dict[str, Any] = {}
+
 
 def bundled_u2netp_candidates() -> list[Path]:
     """Locations where the lite rembg weights may be baked for offline first-run."""
@@ -64,6 +74,25 @@ def encode_png_b64(image: Image.Image) -> str:
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def cap_longest_edge(
+    image: Image.Image,
+    max_edge: int = PROCESS_MAX_EDGE,
+) -> Image.Image:
+    """Downscale so longest edge <= max_edge (no-op when already smaller).
+
+    Reliclear UI / HEIC path already targets ~2048; this guards chat/tool
+    callers that send full-resolution camera files into enhance/rembg.
+    """
+    w, h = image.size
+    longest = max(w, h)
+    if longest <= max_edge or max_edge < 1:
+        return image
+    scale = max_edge / float(longest)
+    nw = max(1, int(round(w * scale)))
+    nh = max(1, int(round(h * scale)))
+    return image.resize((nw, nh), Image.Resampling.LANCZOS)
 
 
 def auto_enhance(image: Image.Image, strength: float = 1.0) -> Image.Image:
@@ -320,6 +349,22 @@ def _resolve_u2netp_path() -> Path:
     )
 
 
+def _get_u2netp_session() -> tuple[Any, str]:
+    """Load u2netp ONNX once per process; reuse on later local_remove_bg calls."""
+    global _u2netp_session, _u2netp_input_name
+    if _u2netp_session is None:
+        # Lazy: keep health/ping free of onnxruntime import cost.
+        import onnxruntime as ort
+
+        model_path = _resolve_u2netp_path()
+        _u2netp_session = ort.InferenceSession(
+            str(model_path), providers=["CPUExecutionProvider"]
+        )
+        _u2netp_input_name = _u2netp_session.get_inputs()[0].name
+    assert _u2netp_input_name is not None
+    return _u2netp_session, _u2netp_input_name
+
+
 def remove_bg_u2netp(image: Image.Image) -> Image.Image:
     """Lean u2netp remove-bg via onnxruntime only (no rembg/pymatting/scipy).
 
@@ -327,11 +372,7 @@ def remove_bg_u2netp(image: Image.Image) -> Image.Image:
     rembg pulls llvmlite/scipy/skimage (~200MB+), so Windows Repair never
     finishes on typical links. This path keeps the freeze under that budget.
     """
-    import onnxruntime as ort
-
-    model_path = _resolve_u2netp_path()
-    sess = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
-    input_name = sess.get_inputs()[0].name
+    sess, input_name = _get_u2netp_session()
 
     rgb = image.convert("RGB")
     im = rgb.resize((320, 320), Image.Resampling.LANCZOS)
@@ -372,7 +413,10 @@ def remove_bg_rembg(image: Image.Image, model_key: str = "lite") -> Image.Image:
 
     from rembg import new_session, remove
 
-    session = new_session(model)
+    session = _rembg_sessions.get(model)
+    if session is None:
+        session = new_session(model)
+        _rembg_sessions[model] = session
     out = remove(image.convert("RGBA"), session=session)
     return out if isinstance(out, Image.Image) else Image.open(io.BytesIO(out))
 

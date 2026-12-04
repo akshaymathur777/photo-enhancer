@@ -29,7 +29,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 ENTRY = "photo-enhancer-local"
 TOOL_ID = "tool-akshay-photo-enhancer-local-cwgtd7ym"
 DIST = ROOT / "dist"
@@ -294,6 +294,22 @@ def slim_staging(staging: Path) -> None:
         if p.exists():
             shutil.rmtree(p, ignore_errors=True)
             print(f"slim: removed {rel}")
+    # Reliclear never needs AVIF/WebP encode codecs from Pillow (~8MB).
+    for pattern in (
+        "PIL/_avif*.pyd",
+        "PIL/_avif*.so",
+        "PIL/_webp*.pyd",
+        "PIL/_webp*.so",
+        "PIL/_webp*.dylib",
+    ):
+        for p in internal.rglob(pattern):
+            p.unlink(missing_ok=True)
+            print(f"slim: removed {p.relative_to(internal)}")
+    # Keep root sidecar u2netp.onnx only — drop duplicate baked under _internal.
+    dup_model = internal / "models" / "u2netp.onnx"
+    if dup_model.is_file():
+        dup_model.unlink(missing_ok=True)
+        print("slim: removed models/u2netp.onnx duplicate")
     for pattern in STRIP_FILE_GLOBS:
         for p in internal.rglob(pattern):
             p.unlink(missing_ok=True)
