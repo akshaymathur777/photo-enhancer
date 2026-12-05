@@ -1,16 +1,22 @@
 # Reliclear — listing assets (App Review prep)
 
-Local assets for Developer Console logo / screenshot upload. **Not** bundled into the App SPA; upload manually before `apps cut` / App Review.
+Local assets for Marketplace logo / screenshot upload. Logo can also be pushed via `anna-app apps sync-meta --logo …` (does not require a new cut for listing media alone).
 
-## Files
+## Logo (preferred)
+
+Teal full-bleed squircle + cream camera aperture + copper clarity spark. Brand colors match `bundle/styles.css` (`--accent` `#0F6E63`, cream `#F3EFE8`, copper `#9A3412`). No purple / neon glow.
 
 | File | Use |
 | --- | --- |
-| `reliclear-logo-256.png` | **Preferred logo** — clean programmatic teal aperture on warm cream (matches `bundle/styles.css`) |
-| `reliclear-logo-256.webp` | Same mark as WebP |
-| `reliclear-logo-ai-256.png` / `.webp` | Alternate AI-generated mark (warm/teal; optional) |
-| `harness-enhance-local-fallback.png` | Harness UI capture — Enhance **local** fallback success; acceptable store shot for v0.1 local-first cut |
-| `harness-v01-ready.png` | Fresh harness dashboard capture (2026-11-11) for Console screenshot upload |
+| `reliclear-logo-512.png` | **Preferred upload** — 512×512 PNG (Console / `sync-meta --logo`) |
+| `reliclear-logo-1024.png` | Large square if Console asks for 1024 |
+| `reliclear-logo-256.png` / `.webp` | Compact square (legacy Console size) |
+| `reliclear-logo-{48,64,128}-preview.png` | Small-size readability checks (not for upload) |
+| `reliclear-logo-ai-*.png` | Same aperture family / source variants |
+| `harness-enhance-local-fallback.png` | Harness UI capture — Enhance local fallback |
+| `harness-v01-ready.png` | Harness dashboard capture for Console screenshot |
+
+Regenerate programmatic experiments with `python listing/render_logo.py` (optional; preferred mark is the aperture PNGs above).
 
 ## Screenshot checklist (expanded editing cut)
 
@@ -21,17 +27,13 @@ Capture from live harness (`anna-app dev`) or installed draft, desktop viewport 
 3. **Edit or Looks** — Adjust/Crop or a Looks preset with Before/After  
 4. Do **not** claim Remove object / Upscale / Portrait (desktop-only; see `REMAINING.md`)
 
-## Upload in Developer Console
-
-1. Open [Anna Developer Console](https://anna.partners) → **Apps** → **Reliclear** (`reliclear`, id **726**).  
-2. Open the draft / listing / store-assets section (wording varies: Listing, Store, or Media).  
-3. **Logo:** upload `reliclear-logo-256.png` (or WebP). Square **256×256** (or larger square Console accepts).  
-4. **Screenshots:** upload the checklist shots (PNG/JPEG/WebP per Console limits). Local Enhance / rembg BG success is fine for v0.1.  
-5. Save / sync listing. Meta (name, tagline, description, category) can also be refreshed from repo via:
+## Publish logo / meta
 
 ```bash
 cd anna-photo-enhancer
-anna-app apps sync-meta
+anna-app apps sync-meta --logo listing/reliclear-logo-512.png
 ```
 
-6. After rembg + Enhance smoke PASS: `apps cut 0.1.0` then `apps submit-review`.
+Or set `logo_file` in `app.json` (already `./listing/reliclear-logo-512.png`) and run `anna-app apps sync-meta`.
+
+Manual Console path: [Anna Developer Console](https://anna.partners) → Apps → Reliclear (`reliclear`, id **726**) → Listing / Store / Media → upload logo PNG.
