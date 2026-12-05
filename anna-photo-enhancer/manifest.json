@@ -1,14 +1,13 @@
 {
   "schema": 2,
   "host_capabilities": ["llm.image", "llm.image.edit", "host.upload"],
-  "required_executas": [
+  "required_executas": [],
+  "optional_executas": [
     {
       "tool_id": "bundled:photo-enhancer",
       "min_version": "0.1.0",
       "version": "latest"
-    }
-  ],
-  "optional_executas": [
+    },
     {
       "tool_id": "bundled:photo-enhancer-local",
       "min_version": "0.1.0",
@@ -16,7 +15,7 @@
     }
   ],
   "tags": ["photo-enhancer", "image", "edit", "background-removal", "crop", "filters"],
-  "system_prompt_addendum": "Reliclear is installed. When the user asks what Reliclear can do or wants Edit / Looks / Effects, call open_app_view with view 'main' (do not only list tools). Shipped: Enhance + Remove background prefer the optional local Executa when installed; host image.edit is the required lightweight fallback. Edit / Looks / Effects run in the App UI. If local Remove BG is missing, tell the user to Repair Reliclear in Agent (or continue with Enhance via host / Edit in UI) — do not invent pip install steps. Do not claim remove_object, Real-ESRGAN upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer App UI for local file upload. Explain which track you used.",
+  "system_prompt_addendum": "Reliclear is installed. When the user asks what Reliclear can do or wants Edit / Looks / Effects, call open_app_view with view 'main' (do not only list tools). Shipped: Enhance + Remove background prefer the optional local Executa when installed; host image.edit is an optional lightweight fallback. Edit / Looks / Effects run in the App UI and do not need tools. If a tool row shows Failed, the App UI still works — Repair Reliclear in Agent to retry tool install. Do not invent pip install steps. Do not claim remove_object, Real-ESRGAN upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer App UI for local file upload. Explain which track you used.",
   "user_message_prefix_template": "[Reliclear] {user_message}",
   "ui": {
     "bundle": {

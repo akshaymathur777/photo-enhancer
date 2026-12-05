@@ -16,9 +16,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 ENTRY = "photo-enhancer"
-# Shim / archive identity must match the minted tool_id (Agent bin/ name).
+# Archive entrypoint MUST equal executable_name (= minted tool_id). Agent looks
+# for that filename under tools/<tool_id>/current/ when creating the bin shim.
 TOOL_ID = "tool-akshay-photo-enhancer-72jdd7jk"
 DIST = ROOT / "dist"
 _VENV_KEY = hashlib.sha1(f"{ROOT}-{platform.system()}-{platform.machine()}".encode("utf-8")).hexdigest()[:10]
@@ -170,7 +171,9 @@ def main() -> int:
     args = parser.parse_args()
     key = args.platform_key or platform_key()
     assert_platform_key_matches_host(key)
-    exe_name = f"{ENTRY}.exe" if key.startswith("windows") else ENTRY
+    # PyInstaller --name stays short; we rename to TOOL_ID for the archive.
+    pyi_name = f"{ENTRY}.exe" if key.startswith("windows") else ENTRY
+    exe_name = f"{TOOL_ID}.exe" if key.startswith("windows") else TOOL_ID
 
     py = ensure_venv()
 
@@ -198,7 +201,7 @@ def main() -> int:
     ]
     subprocess.check_call(cmd, cwd=ROOT)
 
-    built = BUILD / "pyi" / exe_name
+    built = BUILD / "pyi" / pyi_name
     if not built.exists():
         built = BUILD / "pyi" / ENTRY
     if not built.exists():
@@ -208,7 +211,7 @@ def main() -> int:
     assert_binary_matches_key(staging / exe_name, key)
     write_manifest(staging, exe_name)
     out = archive(staging, key)
-    print(f"OK {out} arch={detect_binary_arch(staging / exe_name)}")
+    print(f"OK {out} arch={detect_binary_arch(staging / exe_name)} entry={exe_name}")
     return 0
 
 

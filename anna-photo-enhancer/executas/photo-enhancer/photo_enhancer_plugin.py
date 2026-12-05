@@ -10,7 +10,7 @@ from typing import Any
 
 # User-visible protocol name — never the minted tool_id (contains handle).
 NAME = "photo-enhancer"
-VERSION = "0.1.8"
+VERSION = "0.1.9"
 
 PROMPTS = {
     "enhance": (
