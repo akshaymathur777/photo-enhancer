@@ -189,28 +189,29 @@ def invoke(method: str, args: dict[str, Any], context: dict[str, Any] | None = N
             "success": True,
             "data": {
                 "modes": [
-                    {"id": "enhance", "label": "Enhance", "tool": "enhance_photo", "path": "local_or_host"},
-                    {"id": "remove_bg", "label": "Remove background", "tool": "remove_background", "path": "local_or_host"},
-                    {"id": "adjust", "label": "Adjust", "tool": "local_adjust", "path": "local_or_ui"},
-                    {"id": "looks", "label": "Looks", "tool": "local_style", "path": "local_or_ui"},
-                    {"id": "denoise", "label": "Denoise", "tool": "local_denoise", "path": "local_or_ui"},
                     {"id": "crop", "label": "Crop", "path": "ui_canvas"},
                     {"id": "rotate", "label": "Rotate / Flip", "path": "ui_canvas"},
+                    {"id": "adjust", "label": "Adjust", "tool": "local_adjust", "path": "local_or_ui"},
                     {"id": "sharpen", "label": "Sharpen", "path": "ui_canvas"},
+                    {"id": "denoise", "label": "Denoise", "tool": "local_denoise", "path": "local_or_ui"},
                     {"id": "restore", "label": "Restore", "path": "ui_canvas"},
+                    {"id": "looks", "label": "Looks", "tool": "local_style", "path": "local_or_ui"},
                     {"id": "blur", "label": "Blur", "path": "ui_canvas"},
                     {"id": "vignette", "label": "Vignette", "path": "ui_canvas"},
                     {"id": "grain", "label": "Grain", "path": "ui_canvas"},
                     {"id": "prism", "label": "Prism", "path": "ui_canvas"},
+                    {"id": "enhance", "label": "Enhance", "tool": "enhance_photo", "path": "optional_ai"},
+                    {"id": "remove_bg", "label": "Remove background", "tool": "remove_background", "path": "optional_ai"},
                 ],
                 "ui_hint": (
                     "Next step: call open_app_view with view 'main' to open Reliclear. "
-                    "Users discover Edit / Looks / Effects there (crop, adjust, 12 looks, "
-                    "blur/vignette/grain/prism). Enhance + Remove BG run via the local "
-                    "Executa (host image.edit optional). Agent chat can also use "
-                    "local_adjust / local_style / local_denoise. Remove object, Upscale "
-                    "(Real-ESRGAN), Portrait AI, Stamp, Batch, and generative inpaint "
-                    "remain desktop-only in this release."
+                    "Reliclear is a local photo editor: Edit / Looks / Effects / export "
+                    "run in the App UI at zero cost (crop, adjust, 12 looks, "
+                    "blur/vignette/grain/prism). Optional AI accelerators: Enhance + "
+                    "Remove BG via the local Executa (host image.edit optional). Agent "
+                    "chat can also use local_adjust / local_style / local_denoise. "
+                    "Remove object, Upscale (Real-ESRGAN), Portrait AI, Stamp, Batch, "
+                    "and generative inpaint remain desktop-only in this release."
                 ),
                 "preferred_action": {
                     "name": "open_app_view",

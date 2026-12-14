@@ -1,4 +1,4 @@
-// Reliclear — local-first photo cleanup + browser Edit/Looks/Effects.
+// Reliclear — local photo editor; AI Enhance / Remove BG are optional accelerators.
 import { AnnaAppRuntime } from "/static/anna-apps/_sdk/latest/index.js";
 import {
   LOOKS,
@@ -16,24 +16,24 @@ import {
 } from "./canvas_ops.js";
 
 const CATEGORIES = {
-  clean: ["enhance", "remove_bg"],
   edit: ["crop", "rotate", "adjust", "sharpen", "denoise", "restore"],
   looks: ["looks"],
   effects: ["blur", "vignette", "grain", "prism"],
+  ai: ["enhance", "remove_bg"],
 };
 
 const CATEGORY_HELP = {
-  clean: "Enhance clarity or remove the background (local Agent tool).",
-  edit: "Crop, rotate/flip, adjust, sharpen, denoise, or restore in the browser.",
-  looks: "Apply one of 12 classical look presets (cinematic, vintage, vivid…).",
-  effects: "Add blur, vignette, film grain, or prism — all in-browser.",
+  edit: "Crop, rotate/flip, adjust, sharpen, denoise, or restore — all in the browser at zero cost.",
+  looks: "Apply one of 12 classical look presets (cinematic, vintage, vivid…) — local, free.",
+  effects: "Add blur, vignette, film grain, or prism — all in-browser, no AI call.",
+  ai: "Optional accelerators: Enhance or Remove background when the Reliclear tool is installed.",
 };
 
-const DISCOVER_STORAGE_KEY = "reliclear:discover_hint_v1";
+const DISCOVER_STORAGE_KEY = "reliclear:discover_hint_v2";
 const LOCAL_TOOL_REPAIR_COPY =
   "Enhance and Remove background need the Reliclear local tool. " +
   "In Anna Agent, open Reliclear → Repair (or reinstall the app) so photo-enhancer-local installs, " +
-  "then try again. Edit / Looks / Effects still work in the browser.";
+  "then try again. Edit / Looks / Effects still work in the browser at zero cost.";
 
 const MODES = {
   enhance: {
@@ -54,7 +54,7 @@ const MODES = {
   },
   crop: {
     label: "Crop",
-    help: "Trim edges with the sliders, then Process.",
+    help: "Trim edges with the sliders, then Apply.",
     running: "Cropping…",
     engine: "canvas",
   },
@@ -130,8 +130,6 @@ const MODES = {
 };
 
 const SHIPPED_MODES = [
-  "enhance",
-  "remove_bg",
   "crop",
   "rotate",
   "adjust",
@@ -143,6 +141,8 @@ const SHIPPED_MODES = [
   "vignette",
   "grain",
   "prism",
+  "enhance",
+  "remove_bg",
 ];
 
 const DEFAULT_OPTS = {
@@ -627,7 +627,7 @@ function downloadResult(url, mode) {
   if (url.startsWith("data:")) {
     const a = document.createElement("a");
     a.href = url;
-    a.download = `photo-enhancer-${mode || "result"}-${Date.now()}.png`;
+    a.download = `reliclear-${mode || "export"}-${Date.now()}.png`;
     a.rel = "noopener";
     document.body.appendChild(a);
     a.click();
@@ -690,13 +690,15 @@ async function main() {
   const catBtns = [...document.querySelectorAll(".cat")];
 
   let anna = null;
-  let category = "clean";
-  let mode = "enhance";
+  let category = "edit";
+  let mode = "crop";
   let file = null;
   let localPreviewUrl = null;
+  /** First upload stays in Before; local Apply/rotate update working `file` + After. */
+  let sourcePreviewUrl = null;
   let resultUrl = null;
   let opts = structuredClone(DEFAULT_OPTS);
-  /** Canvas-only modes work without Anna host; enhance/rembg need tools.invoke. */
+  /** Canvas-only modes work without Anna host; AI tools need tools.invoke. */
   let hostOptional = false;
 
   function canProcess() {
@@ -875,7 +877,13 @@ async function main() {
     if (modeHelp) modeHelp.textContent = MODES[mode].help;
     renderOptions();
     const eng = MODES[mode]?.engine;
-    runBtn.textContent = eng === "canvas_instant" ? "Use buttons above" : "Process photo";
+    if (eng === "canvas_instant") {
+      runBtn.textContent = "Use buttons above";
+    } else if (eng === "canvas") {
+      runBtn.textContent = "Apply";
+    } else {
+      runBtn.textContent = "Run AI tool";
+    }
     runBtn.disabled = !canProcess() || eng === "canvas_instant";
   }
 
@@ -912,11 +920,17 @@ async function main() {
     discoverHint.hidden = seen;
   }
 
-  async function setWorkingFile(next, { note = "", keepAfter = false } = {}) {
+  async function setWorkingFile(next, { note = "", keepAfter = false, resetSource = false } = {}) {
     file = next;
     if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
     localPreviewUrl = URL.createObjectURL(file);
-    setStage(beforeStage, localPreviewUrl, "Original");
+    if (resetSource || !sourcePreviewUrl) {
+      if (sourcePreviewUrl && sourcePreviewUrl !== localPreviewUrl) {
+        URL.revokeObjectURL(sourcePreviewUrl);
+      }
+      sourcePreviewUrl = URL.createObjectURL(file);
+    }
+    setStage(beforeStage, sourcePreviewUrl, "Original");
     if (!keepAfter) {
       setStage(afterStage, null, "Result appears here");
       resultUrl = null;
@@ -936,8 +950,17 @@ async function main() {
     try {
       setStatus(status, "Transforming…");
       const out = await transformGeometry(file, op);
-      await setWorkingFile(out, { note: ` (${op.replace("_", " ")})` });
-      setStatus(status, `Applied ${op.replace("_", " ")}. Working photo updated.`);
+      resultUrl = await fileToDataUrl(out);
+      setStage(afterStage, resultUrl, "Result");
+      downloadBtn.disabled = false;
+      await setWorkingFile(out, {
+        note: ` (${op.replace("_", " ")})`,
+        keepAfter: true,
+      });
+      setStatus(
+        status,
+        `Applied ${op.replace("_", " ")}. Keep editing or Download / export — no AI call.`
+      );
     } catch (e) {
       setStatus(status, formatHostError(e), true);
     } finally {
@@ -965,10 +988,18 @@ async function main() {
         );
         ready = await ensureProcessableImage(next);
       }
+      if (sourcePreviewUrl) {
+        URL.revokeObjectURL(sourcePreviewUrl);
+        sourcePreviewUrl = null;
+      }
       const note = ready !== next ? " (converted from HEIC)" : "";
-      await setWorkingFile(ready, { note });
+      await setWorkingFile(ready, { note, resetSource: true });
     } catch (e) {
       file = null;
+      if (sourcePreviewUrl) {
+        URL.revokeObjectURL(sourcePreviewUrl);
+        sourcePreviewUrl = null;
+      }
       setStage(beforeStage, null, "No photo yet");
       setStage(afterStage, null, "Result appears here");
       resultUrl = null;
@@ -982,7 +1013,7 @@ async function main() {
     btn.addEventListener("click", () => {
       category = btn.dataset.cat;
       syncModeUi();
-      if (category !== "clean") void markDiscoverSeen();
+      if (category === "ai") void markDiscoverSeen();
     });
   }
   if (discoverDismiss) {
@@ -1018,7 +1049,7 @@ async function main() {
   try {
     anna = await AnnaAppRuntime.connect();
     hostOptional = false;
-    setStatus(status, "Ready — upload a photo to begin.");
+    setStatus(status, "Ready — upload a photo, edit locally, then Download / export.");
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
     Promise.resolve()
       .then(() => anna.window.set_title({ title: "Reliclear" }))
@@ -1029,7 +1060,7 @@ async function main() {
     hostOptional = true;
     setStatus(
       status,
-      "Standalone preview — Edit / Looks / Effects work offline. Enhance & Remove BG need `anna-app dev`.",
+      "Local editor ready — Edit / Looks / Effects work offline. Optional AI tools need `anna-app dev`.",
       true
     );
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
@@ -1050,13 +1081,18 @@ async function main() {
     downloadBtn.disabled = true;
 
     try {
-      // Browser-local A-tier tools — no Executa / host required.
+      // Browser-local editor — no Executa / host / AI call required.
       if (eng === "canvas") {
         setStatus(status, MODES[mode].running);
         const outFile = await runCanvasMode(mode, file, opts);
         resultUrl = await fileToDataUrl(outFile);
         setStage(afterStage, resultUrl, "Result");
         downloadBtn.disabled = false;
+        // Chain local edits: Apply result becomes the next working photo.
+        await setWorkingFile(outFile, {
+          note: ` (${MODES[mode].label})`,
+          keepAfter: true,
+        });
         try {
           await anna?.storage?.set?.({
             key: "photo-enhancer:last",
@@ -1067,13 +1103,15 @@ async function main() {
         }
         setStatus(
           status,
-          `Done — ${MODES[mode].label.toLowerCase()} in-browser. You can download the result.`
+          `Done — ${MODES[mode].label.toLowerCase()} locally (zero cost). Keep editing or Download / export.`
         );
         return;
       }
 
       if (!anna) {
-        throw new Error("Anna host required for Enhance / Remove background. Run with `anna-app dev`.");
+        throw new Error(
+          "Optional AI tools need Anna host. Edit / Looks / Effects still work offline — or run `anna-app dev`."
+        );
       }
 
       // Required local executa first (declared in manifest). Host image.edit is optional.
@@ -1154,8 +1192,8 @@ async function main() {
         if (isHostEditUnavailable(editErr)) {
           throw new Error(
             "Platform image edit is temporarily unavailable, and the Reliclear local tool is missing. " +
-              "In Anna Agent, open Reliclear → Repair (or reinstall), then try Enhance / Remove BG again. " +
-              "Edit / Looks / Effects still work in the browser."
+              "In Anna Agent, open Reliclear → Repair (or reinstall), then try optional AI tools again. " +
+              "Edit / Looks / Effects still work locally at zero cost."
           );
         }
         throw editErr;

@@ -1,6 +1,6 @@
 # Reliclear — Anna App
 
-**Reliclear** enhances photos, removes backgrounds, and erases objects — as an Anna Marketplace App (Anna edition of the desktop Photo Enhancer project).
+**Reliclear** is a local photo editor for Anna (crop, adjust, Looks, Effects, export) with optional AI Enhance / Remove BG — Anna edition of the desktop Photo Enhancer project.
 
 | Track | What | Where |
 | --- | --- | --- |

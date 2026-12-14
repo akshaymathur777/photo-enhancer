@@ -16,11 +16,12 @@ test("bundle ships enhance, remove_bg, edit, looks, effects", () => {
   assert.match(appJs, /crop:/);
   assert.match(appJs, /adjust:/);
   assert.match(appJs, /looks:/);
-  assert.match(appJs, /SHIPPED_MODES\s*=\s*\[[\s\S]*"enhance"[\s\S]*"remove_bg"[\s\S]*"crop"/);
-  assert.match(indexHtml, /data-cat="clean"/);
+  assert.match(appJs, /SHIPPED_MODES\s*=\s*\[[\s\S]*"crop"[\s\S]*"enhance"[\s\S]*"remove_bg"/);
   assert.match(indexHtml, /data-cat="edit"/);
   assert.match(indexHtml, /data-cat="looks"/);
   assert.match(indexHtml, /data-cat="effects"/);
+  assert.match(indexHtml, /data-cat="ai"/);
+  assert.doesNotMatch(indexHtml, /data-cat="clean"/);
   assert.doesNotMatch(indexHtml, /data-mode="remove_object"/);
 });
 
@@ -94,10 +95,13 @@ test("UI surfaces Edit/Looks/Effects discoverability chrome", () => {
   assert.match(indexHtml, /data-cat="edit"/);
   assert.match(indexHtml, /cat-sub/);
   assert.match(indexHtml, /id="cat-help"/);
+  assert.match(indexHtml, /Zero-cost editor/);
+  assert.match(indexHtml, /AI tools/);
   assert.match(appJs, /CATEGORY_HELP/);
   assert.match(appJs, /DISCOVER_STORAGE_KEY/);
   assert.match(appJs, /maybeShowDiscoverHint/);
-  assert.match(appJs, /More than Clean|CATEGORY_HELP/);
+  assert.match(appJs, /category\s*=\s*"edit"/);
+  assert.match(appJs, /Zero-cost|CATEGORY_HELP/);
 });
 
 test("Process button disabled while running", () => {
@@ -112,8 +116,10 @@ test("download affordance supports data URLs and host success copy", () => {
   assert.match(appJs, /via Anna\. You can download the result/);
 });
 
-test("hero copy covers editing expansion", () => {
-  assert.match(indexHtml, /Photo cleanup and editing on Anna/);
+test("hero copy positions local editor first", () => {
+  assert.match(indexHtml, /Local photo editor on Anna/);
+  assert.match(indexHtml, /AI tools are optional/);
+  assert.match(indexHtml, /Download \/ export/);
 });
 
 test("UI accepts HEIC/HEIF and converts before process", () => {

@@ -14,8 +14,8 @@
       "version": "latest"
     }
   ],
-  "tags": ["photo-enhancer", "image", "edit", "background-removal", "crop", "filters"],
-  "system_prompt_addendum": "Reliclear is installed. When the user asks what Reliclear can do or wants Edit / Looks / Effects, call open_app_view with view 'main' (do not only list tools). Shipped: Enhance + Remove background prefer the optional local Executa when installed; host image.edit is an optional lightweight fallback. Edit / Looks / Effects run in the App UI and do not need tools. If a tool row shows Failed, the App UI still works — Repair Reliclear in Agent to retry tool install. Do not invent pip install steps. Do not claim remove_object, Real-ESRGAN upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer App UI for local file upload. Explain which track you used.",
+  "tags": ["photo-editor", "image", "edit", "crop", "filters", "background-removal", "photo-enhancer"],
+  "system_prompt_addendum": "Reliclear is a local photo editor with optional AI accelerators. Lead with Edit / Looks / Effects / Download export — those run in the App UI at zero cost and need no Executa. When the user asks what Reliclear can do or wants to edit a photo, call open_app_view with view 'main' (do not only list tools). Optional AI: Enhance + Remove background use the optional local Executa when installed; host image.edit is a lightweight fallback. If a tool row shows Failed, the App UI still works for crop/adjust/looks/effects/export — Repair Reliclear in Agent only to retry AI tools. Do not invent pip install steps. Do not claim remove_object, Real-ESRGAN upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer App UI for local file upload. Explain which track you used.",
   "user_message_prefix_template": "[Reliclear] {user_message}",
   "ui": {
     "bundle": {

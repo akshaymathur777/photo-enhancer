@@ -9,7 +9,7 @@
   "tools": [
     {
       "name": "list_modes",
-      "description": "List Reliclear modes (Enhance, Remove BG, Edit, Looks, Effects). After listing, call open_app_view with view 'main' so the user can upload and use Edit / Looks / Effects.",
+      "description": "List Reliclear modes. Primary: Edit / Looks / Effects / export (local zero-cost editor). Optional AI: Enhance, Remove BG. After listing, call open_app_view with view 'main'.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -48,7 +48,7 @@
     },
     {
       "name": "remove_object",
-      "description": "Not available in this Reliclear release (desktop-only). Prefer enhance_photo, remove_background, or App UI Edit/Looks/Effects.",
+      "description": "Not available in this Reliclear release (desktop-only). Prefer App UI Edit/Looks/Effects/export, or optional enhance_photo / remove_background.",
       "parameters": {
         "type": "object",
         "properties": {
