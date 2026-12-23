@@ -1,0 +1,59 @@
+{
+  "schema": 2,
+  "host_capabilities": ["llm.image", "llm.image.edit", "host.upload"],
+  "required_executas": [],
+  "optional_executas": [
+    {
+      "tool_id": "bundled:photo-enhancer",
+      "min_version": "0.1.0",
+      "version": "latest"
+    },
+    {
+      "tool_id": "bundled:photo-enhancer-local",
+      "min_version": "0.1.0",
+      "version": "latest"
+    }
+  ],
+  "tags": ["photo-editor", "image", "edit", "crop", "filters", "background-removal", "photo-enhancer"],
+  "system_prompt_addendum": "Reliclear is a local photo editor. Lead with Edit, Looks, Effects, and Download / export — those run in the App UI and do not need AI. When the user asks what Reliclear can do or wants to edit a photo, call open_app_view with view 'main' (do not only list tools). Optional AI tools: Enhance and Remove background, when the extra tools are installed. If a tool row shows Failed, the editor still works for crop, looks, effects, and export — Repair Reliclear in Agent only to retry AI tools. Do not invent install steps. Do not claim remove object, upscale, portrait AI, stamp, or batch — those remain desktop-only. Prefer the App UI for local file upload.",
+  "user_message_prefix_template": "[Reliclear] {user_message}",
+  "ui": {
+    "bundle": {
+      "format": "static-spa",
+      "entry": "index.html",
+      "external_origins": []
+    },
+    "views": [
+      {
+        "name": "main",
+        "title": "Reliclear",
+        "default": true,
+        "default_size": { "w": 1180, "h": 900 },
+        "min_size": { "w": 480, "h": 420 },
+        "max_size": { "w": 1440, "h": 980 },
+        "single_instance": true,
+        "summary_template": "Reliclear · {mode}"
+      }
+    ],
+    "host_api": {
+      "tools": [
+        "bundled:photo-enhancer-local",
+        "bundled:photo-enhancer"
+      ],
+      "storage": ["get", "set", "delete", "list"],
+      "window": ["set_title", "ready"],
+      "image": ["generate", "edit", "resign"],
+      "upload": ["inline", "negotiate", "confirm"],
+      "llm": ["catalog"]
+    },
+    "csp_overrides": {
+      "img-src": ["https:", "data:", "blob:"]
+    },
+    "state_merge": "last_writer_wins"
+  },
+  "dev": {
+    "fixtures": ["fixtures/*.jsonl"],
+    "seed_storage": {},
+    "user_id": 1
+  }
+}

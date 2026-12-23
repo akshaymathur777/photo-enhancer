@@ -1,0 +1,16 @@
+{
+  "name": "Reliclear",
+  "slug": "reliclear",
+  "tagline": "Local photo editor — crop, adjust, looks, effects, undo, and download. AI tools optional.",
+  "description": "Reliclear is a photo editor for Anna. Open a photo, make changes, and download the result. Editing happens on this device. AI tools are optional.\n\nEdit — crop, rotate, flip, brightness, contrast, sharpness, denoise, and restore.\nLooks — 12 ready-made styles, including cinematic, vintage, vivid, and black and white.\nEffects — blur, vignette, grain, and prism.\nHistory — Undo, Redo, Original, and Reset. Leave and reopen Reliclear to continue the same photo and edit list.\nDownload / export — upload JPG, PNG, WEBP, or HEIC, compare Original and Current, then save a PNG.\n\nOptional AI tools, when available: Enhance and Remove background.\n\nRemove object, upscale, portrait AI, and batch folders are not in this release.",
+  "category": "creative",
+  "logo_file": "./listing/reliclear-logo-512.png",
+  "bundled_executas": {
+    "photo-enhancer": {
+      "path": "./executas/photo-enhancer"
+    },
+    "photo-enhancer-local": {
+      "path": "./executas/photo-enhancer-local"
+    }
+  }
+}
