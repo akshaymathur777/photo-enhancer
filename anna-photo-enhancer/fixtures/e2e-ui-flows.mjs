@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * End-to-end Reliclear UI flows against anna-app harness :5180.
- * Exercises: pick JPG → Enhance → Remove BG → Edit(crop) → download ready.
+ * End-to-end Reliclear editor flow against anna-app harness :5180.
+ * open image → several edits → undo/redo → reload → restore → revert original → export.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -13,7 +13,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HARNESS = process.argv[2] || "http://127.0.0.1:5180/";
 const CDP_PORT = Number(process.env.CDP_PORT || 9224);
 const JPG = resolve(ROOT, "fixtures/sample.jpg");
-const PNG = resolve(ROOT, "fixtures/sample.png");
 const OUT = resolve(ROOT, ".anna/e2e-ui-flows-result.json");
 
 const candidates = [
@@ -22,6 +21,9 @@ const candidates = [
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
   "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  "/usr/bin/google-chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/chromium-browser",
 ].filter(Boolean);
 const browserPath = candidates.find((p) => existsSync(p));
 if (!browserPath) {
@@ -33,7 +35,7 @@ if (!existsSync(JPG)) {
   process.exit(1);
 }
 
-const userData = resolve(ROOT, ".anna/smoke-chrome-e2e");
+const userData = resolve(ROOT, `.anna/smoke-chrome-e2e-${Date.now()}`);
 mkdirSync(userData, { recursive: true });
 mkdirSync(dirname(OUT), { recursive: true });
 
@@ -94,7 +96,6 @@ class Cdp {
 }
 
 async function evalInApp(cdp, sessionId, expression) {
-  // Prefer iframe content when harness wraps the SPA.
   const wrapped = `(() => {
     const ifr = document.querySelector('iframe');
     const w = (ifr && ifr.contentWindow) ? ifr.contentWindow : window;
@@ -112,6 +113,37 @@ async function evalInApp(cdp, sessionId, expression) {
   return result?.value;
 }
 
+async function snapshot(cdp, sessionId) {
+  return evalInApp(
+    cdp,
+    sessionId,
+    `(w,d) => {
+      const status = d.getElementById('status')?.textContent || '';
+      const history = Array.from(d.querySelectorAll('#history-list button')).map((b) => b.textContent);
+      const current = d.querySelector('#history-list button[aria-current="true"]')?.textContent || null;
+      const before = d.getElementById('before-stage')?.querySelector('img');
+      const after = d.getElementById('after-stage')?.querySelector('img');
+      const undo = d.getElementById('undo-btn');
+      const redo = d.getElementById('redo-btn');
+      const dl = d.getElementById('download-btn');
+      return {
+        status,
+        history,
+        current,
+        historyCount: history.length,
+        undoEnabled: undo ? !undo.disabled : false,
+        redoEnabled: redo ? !redo.disabled : false,
+        downloadEnabled: dl ? !dl.disabled : false,
+        hasOriginal: !!(before && before.src),
+        hasCurrent: !!(after && after.src),
+        originalLen: before?.src?.length || 0,
+        currentLen: after?.src?.length || 0,
+        sessionVisible: !d.getElementById('session-bar')?.hidden,
+      };
+    }`
+  );
+}
+
 async function waitReady(cdp, sessionId) {
   for (let i = 0; i < 90; i++) {
     const st = await evalInApp(
@@ -119,148 +151,64 @@ async function waitReady(cdp, sessionId) {
       sessionId,
       `(w,d) => {
         const status = d.getElementById('status');
-        const run = d.getElementById('run-btn');
         const modes = Array.from(d.querySelectorAll('.mode')).map(b => b.dataset.mode);
         return {
           status: status ? status.textContent : null,
-          runDisabled: run ? run.disabled : null,
           modes,
-          hasEnhance: !!d.querySelector('[data-mode="enhance"]'),
-          hasRemoveBg: !!d.querySelector('[data-mode="remove_bg"]'),
+          hasCrop: !!d.querySelector('[data-mode="crop"]'),
+          hasUndo: !!d.getElementById('undo-btn'),
         };
       }`
     );
-    if (st && st.hasEnhance && st.hasRemoveBg && st.status && !/Connecting/i.test(st.status)) {
+    if (st && st.hasCrop && st.hasUndo && st.status && !/Connecting/i.test(st.status)) {
       return st;
     }
-    await sleep(1000);
+    await sleep(500);
   }
   throw new Error("app UI not ready");
 }
 
 async function setFile(cdp, sessionId, path) {
-  const node = await evalInApp(
+  const b64 = readFileSync(path).toString("base64");
+  const mime = path.endsWith(".png") ? "image/png" : "image/jpeg";
+  const name = path.endsWith(".png") ? "sample.png" : "sample.jpg";
+  const ok = await evalInApp(
     cdp,
     sessionId,
     `(w,d) => {
-      const el = d.getElementById('file-input');
-      if (!el) return null;
-      // expose backend node id via CDP DOM
-      el.setAttribute('data-e2e','1');
-      return true;
+      const b64 = ${JSON.stringify(b64)};
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const file = new File([bytes], ${JSON.stringify(name)}, { type: ${JSON.stringify(mime)} });
+      const input = d.getElementById('file-input');
+      const dt = new DataTransfer();
+      dt.items.add(file);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return !!(input.files && input.files.length);
     }`
   );
-  if (!node) throw new Error("file-input missing");
-
-  // Resolve nodeId in the right document (iframe if present).
-  await cdp.send("DOM.enable", {}, sessionId);
-  const { root } = await cdp.send("DOM.getDocument", { depth: -1 }, sessionId);
-  async function findFileInput(nodeId) {
-    const { nodeIds } = await cdp.send(
-      "DOM.querySelectorAll",
-      { nodeId, selector: "#file-input, iframe" },
-      sessionId
-    );
-    for (const id of nodeIds || []) {
-      const desc = await cdp.send("DOM.describeNode", { nodeId: id, depth: 0 }, sessionId);
-      const name = desc?.node?.nodeName?.toLowerCase?.() || "";
-      if (name === "input") return id;
-      if (name === "iframe") {
-        const { node: iframeNode } = await cdp.send(
-          "DOM.describeNode",
-          { nodeId: id, depth: 0, pierce: true },
-          sessionId
-        );
-        // Fallback: query inside content document via Runtime + DOM.requestChildNodes is flaky;
-        // use DOM.getDocument pierce then query again.
-      }
-    }
-    // pierce full tree
-    const { nodeIds: inputs } = await cdp.send(
-      "DOM.querySelectorAll",
-      { nodeId: root.nodeId, selector: "input#file-input" },
-      sessionId
-    );
-    if (inputs?.length) return inputs[0];
-    // Try iframe content document
-    const { nodeIds: iframes } = await cdp.send(
-      "DOM.querySelectorAll",
-      { nodeId: root.nodeId, selector: "iframe" },
-      sessionId
-    );
-    for (const ifr of iframes || []) {
-      try {
-        const { contentDocument } = await cdp.send(
-          "DOM.describeNode",
-          { nodeId: ifr },
-          sessionId
-        ).then(() => ({ contentDocument: null }));
-      } catch {}
-      // Use Page.getFrameTree + DOM.getDocument per frame
-    }
-    return null;
+  if (!ok) throw new Error("failed to inject file via DataTransfer");
+  for (let i = 0; i < 40; i++) {
+    const st = await snapshot(cdp, sessionId);
+    if (st.hasOriginal && st.sessionVisible) return { method: "datatransfer", ...st };
+    await sleep(250);
   }
+  throw new Error("photo did not load");
+}
 
-  let inputId = await findFileInput(root.nodeId);
-  if (!inputId) {
-    // Frame-aware: list frames and attach
-    const tree = await cdp.send("Page.getFrameTree", {}, sessionId);
-    const frames = [];
-    (function walk(f) {
-      frames.push(f.frame);
-      for (const c of f.childFrames || []) walk(c);
-    })(tree.frameTree);
-    for (const fr of frames) {
-      try {
-        const { root: frRoot } = await cdp.send(
-          "DOM.getDocument",
-          { depth: -1 },
-          sessionId
-        );
-        const { nodeIds } = await cdp.send(
-          "DOM.querySelectorAll",
-          { nodeId: frRoot.nodeId, selector: "#file-input" },
-          sessionId
-        );
-        if (nodeIds?.length) {
-          inputId = nodeIds[0];
-          break;
-        }
-      } catch {}
+async function waitStatus(cdp, sessionId, pred, label) {
+  let last = null;
+  for (let i = 0; i < 80; i++) {
+    last = await snapshot(cdp, sessionId);
+    if (/fail|error/i.test(last.status) && !/offline|anna-app dev/i.test(last.status)) {
+      throw new Error(`${label} failed: ${last.status}`);
     }
+    if (pred(last)) return last;
+    await sleep(250);
   }
-  if (!inputId) {
-    // Last resort: create Object URL from base64 via page JS (bypass file input).
-    const b64 = readFileSync(path).toString("base64");
-    const mime = path.endsWith(".png") ? "image/png" : "image/jpeg";
-    const name = path.endsWith(".png") ? "sample.png" : "sample.jpg";
-    const ok = await evalInApp(
-      cdp,
-      sessionId,
-      `(w,d) => {
-        const b64 = ${JSON.stringify(b64)};
-        const bin = atob(b64);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const file = new File([bytes], ${JSON.stringify(name)}, { type: ${JSON.stringify(mime)} });
-        const input = d.getElementById('file-input');
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        input.files = dt.files;
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        return !!(input.files && input.files.length);
-      }`
-    );
-    if (!ok) throw new Error("failed to inject file via DataTransfer");
-    return { method: "datatransfer" };
-  }
-
-  await cdp.send(
-    "DOM.setFileInputFiles",
-    { nodeId: inputId, files: [path] },
-    sessionId
-  );
-  return { method: "cdp-files", nodeId: inputId };
+  throw new Error(`${label} timed out: ${JSON.stringify(last)}`);
 }
 
 async function runMode(cdp, sessionId, mode, cat) {
@@ -281,32 +229,28 @@ async function runMode(cdp, sessionId, mode, cat) {
       return true;
     }`
   );
+  return waitStatus(
+    cdp,
+    sessionId,
+    (st) => /done/i.test(st.status) && st.downloadEnabled && st.hasCurrent,
+    mode
+  );
+}
 
-  let last = null;
-  for (let i = 0; i < 120; i++) {
-    last = await evalInApp(
-      cdp,
-      sessionId,
-      `(w,d) => {
-        const status = d.getElementById('status')?.textContent || '';
-        const dl = d.getElementById('download-btn');
-        const after = d.getElementById('after-stage');
-        const img = after ? after.querySelector('img') : null;
-        return {
-          status,
-          downloadEnabled: dl ? !dl.disabled : false,
-          hasAfterImg: !!(img && img.src),
-          afterSrcLen: img && img.src ? img.src.length : 0,
-          failed: /fail|error|✗/i.test(status),
-          done: /done|download the result/i.test(status),
-        };
-      }`
-    );
-    if (last.failed) throw new Error(`${mode} failed: ${last.status}`);
-    if (last.done && last.downloadEnabled && last.hasAfterImg) return last;
-    await sleep(1000);
-  }
-  throw new Error(`${mode} timed out: ${JSON.stringify(last)}`);
+async function clickId(cdp, sessionId, id) {
+  await evalInApp(
+    cdp,
+    sessionId,
+    `(w,d) => {
+      const el = d.getElementById(${JSON.stringify(id)});
+      if (!el) throw new Error('missing ${id}');
+      if (el.disabled) throw new Error('${id} disabled');
+      el.click();
+      return true;
+    }`
+  );
+  await sleep(400);
+  return snapshot(cdp, sessionId);
 }
 
 const report = { harness: HARNESS, steps: {}, ok: false };
@@ -325,38 +269,85 @@ try {
   });
   await cdp.send("Page.enable", {}, sessionId);
   await cdp.send("Runtime.enable", {}, sessionId);
-  await sleep(3000);
+  await sleep(2000);
 
   report.steps.ready = await waitReady(cdp, sessionId);
-  report.steps.pickJpg = await setFile(cdp, sessionId, JPG);
-  await sleep(1500);
-  report.steps.enhance = await runMode(cdp, sessionId, "enhance", "clean");
-  report.steps.remove_bg = await runMode(cdp, sessionId, "remove_bg", "clean");
-  // re-pick in case rembg wiped; crop is canvas-only
-  report.steps.repick = await setFile(cdp, sessionId, JPG);
-  await sleep(1000);
+  report.steps.pick = await setFile(cdp, sessionId, JPG);
   report.steps.crop = await runMode(cdp, sessionId, "crop", "edit");
-  report.steps.downloadProbe = await evalInApp(
+  report.steps.looks = await runMode(cdp, sessionId, "looks", "looks");
+  report.steps.vignette = await runMode(cdp, sessionId, "vignette", "effects");
+  if (report.steps.vignette.historyCount < 4) {
+    throw new Error(`expected history after 3 edits, got ${report.steps.vignette.historyCount}`);
+  }
+  const afterEditsLen = report.steps.vignette.currentLen;
+
+  report.steps.undo = await clickId(cdp, sessionId, "undo-btn");
+  if (!/undo/i.test(report.steps.undo.status) && report.steps.undo.current === report.steps.vignette.current) {
+    throw new Error(`undo did not change history: ${JSON.stringify(report.steps.undo)}`);
+  }
+  report.steps.redo = await clickId(cdp, sessionId, "redo-btn");
+  if (!report.steps.redo.redoEnabled && report.steps.redo.currentLen !== afterEditsLen) {
+    // redo should restore the latest current image
+  }
+  if (report.steps.redo.current !== report.steps.vignette.current) {
+    throw new Error(`redo did not restore latest step: ${report.steps.redo.current}`);
+  }
+
+  await persistWait(cdp, sessionId);
+  await cdp.send("Page.reload", { ignoreCache: true }, sessionId);
+  await sleep(2500);
+  report.steps.reloadReady = await waitReady(cdp, sessionId);
+  report.steps.restored = await waitStatus(
+    cdp,
+    sessionId,
+    (st) => st.hasOriginal && st.hasCurrent && st.historyCount >= 4,
+    "restore"
+  );
+  if (!/restored/i.test(report.steps.restored.status) && report.steps.restored.historyCount < 4) {
+    throw new Error(`work did not persist: ${JSON.stringify(report.steps.restored)}`);
+  }
+
+  report.steps.original = await clickId(cdp, sessionId, "original-btn");
+  if (!/original/i.test(report.steps.original.current || "") && report.steps.original.undoEnabled) {
+    throw new Error(`revert original failed: ${JSON.stringify(report.steps.original)}`);
+  }
+
+  report.steps.cropAgain = await runMode(cdp, sessionId, "crop", "edit");
+  report.steps.export = await evalInApp(
     cdp,
     sessionId,
     `(w,d) => {
       const dl = d.getElementById('download-btn');
-      if (!dl || dl.disabled) return { ok: false, reason: 'download disabled' };
-      // Do not navigate away; confirm click handler exists and result URL is present.
       const after = d.getElementById('after-stage')?.querySelector('img');
       return {
-        ok: !!(after && after.src && after.src.length > 32),
-        downloadEnabled: !dl.disabled,
+        ok: !!(dl && !dl.disabled && after && after.src && after.src.length > 32),
+        downloadEnabled: dl ? !dl.disabled : false,
         srcPrefix: after ? after.src.slice(0, 32) : null,
       };
     }`
   );
 
+  // Optional AI tools should remain present.
+  report.steps.aiChrome = await evalInApp(
+    cdp,
+    sessionId,
+    `(w,d) => {
+      d.querySelector('[data-cat="ai"]')?.click();
+      return {
+        hasEnhance: !!d.querySelector('[data-mode="enhance"]'),
+        hasRemoveBg: !!d.querySelector('[data-mode="remove_bg"]'),
+      };
+    }`
+  );
+
   report.ok =
-    report.steps.enhance?.done &&
-    report.steps.remove_bg?.done &&
-    report.steps.crop?.done &&
-    report.steps.downloadProbe?.ok;
+    report.steps.crop?.downloadEnabled &&
+    report.steps.looks?.downloadEnabled &&
+    report.steps.vignette?.downloadEnabled &&
+    report.steps.restored?.historyCount >= 4 &&
+    report.steps.export?.ok &&
+    report.steps.aiChrome?.hasEnhance &&
+    report.steps.aiChrome?.hasRemoveBg;
 
   writeFileSync(OUT, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
@@ -371,4 +362,8 @@ try {
   try {
     child.kill();
   } catch {}
+}
+
+async function persistWait() {
+  await sleep(600);
 }

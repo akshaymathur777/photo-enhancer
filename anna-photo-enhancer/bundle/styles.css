@@ -10,9 +10,9 @@
   --shadow: 0 12px 40px rgba(28, 25, 22, 0.08);
   --radius: 14px;
   --font: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-  --gap: 12px;
-  --panel-pad: 14px;
-  --stage-h: 200px;
+  --gap: 14px;
+  --panel-pad: 16px;
+  --stage-h: 210px;
   --btn-h: 40px;
 }
 
@@ -36,14 +36,14 @@ body {
 body {
   display: flex;
   flex-direction: column;
-  padding: 12px;
+  padding: 16px;
   overflow-x: hidden;
   overflow-y: auto;
 }
 
 .app {
   width: 100%;
-  max-width: 1080px;
+  max-width: 1180px;
   flex: 1 0 auto;
   margin: 0 auto;
   display: flex;
@@ -58,10 +58,29 @@ body {
   min-width: 0;
 }
 
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-mark {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 46%, #f3efe8 0 28%, transparent 29%),
+    radial-gradient(circle at 50% 46%, transparent 0 38%, #f3efe8 39% 46%, transparent 47%),
+    linear-gradient(160deg, #148276 0%, #0f6e63 55%, #0b5850 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
 .brand-block {
   display: grid;
   gap: 2px;
-  max-width: 40rem;
+  max-width: 46rem;
   min-width: 0;
 }
 
@@ -82,10 +101,10 @@ body {
 }
 
 .tag {
-  margin: 0;
+  margin: 8px 0 0;
   color: var(--muted);
-  font-size: 0.88rem;
-  line-height: 1.35;
+  font-size: 0.9rem;
+  line-height: 1.4;
 }
 
 .panel {
@@ -101,6 +120,125 @@ body {
   display: grid;
   gap: 0;
   flex: 0 0 auto;
+}
+
+.session {
+  display: grid;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.session[hidden] {
+  display: none;
+}
+
+.session-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.session-title {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.session-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button.tool {
+  appearance: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.tool:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+button.tool:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.history-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-list li {
+  margin: 0;
+}
+
+.history-list button {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: #faf7f2;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0 11px;
+  height: 28px;
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.history-list button[aria-current="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.history-list button.future {
+  opacity: 0.55;
+}
+
+body.has-photo .drop {
+  min-height: 48px;
+  padding: 8px 12px;
+}
+
+body.has-photo .discover,
+body.has-photo .tag {
+  display: none;
+}
+
+body.has-photo .hero {
+  font-size: 0.95rem;
+}
+
+body.has-photo .brand-mark {
+  width: 30px;
+  height: 30px;
 }
 
 .discover {
@@ -570,10 +708,10 @@ button.ghost:not(:disabled) {
   line-height: 1.35;
 }
 
-/* Fit the default Anna App window (~920×640) without needless scroll */
-@media (max-height: 700px) {
+/* Compact chrome when the Anna window is still relatively short */
+@media (max-height: 820px) {
   :root {
-    --stage-h: 168px;
+    --stage-h: 188px;
     --panel-pad: 12px;
     --gap: 10px;
   }
@@ -644,6 +782,10 @@ button.ghost:not(:disabled) {
   .action-buttons {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .session-actions {
     width: 100%;
   }
 

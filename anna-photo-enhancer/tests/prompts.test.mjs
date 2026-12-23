@@ -149,6 +149,28 @@ test("enhance mode help does not mention local polish outage copy", () => {
   assert.match(appJs, /Improve clarity, color, and detail\./);
 });
 
+test("editor preserves original and ships undo / history / persist chrome", () => {
+  assert.match(indexHtml, /id="undo-btn"/);
+  assert.match(indexHtml, /id="redo-btn"/);
+  assert.match(indexHtml, /id="original-btn"/);
+  assert.match(indexHtml, /id="reset-btn"/);
+  assert.match(indexHtml, /id="history-list"/);
+  assert.match(indexHtml, />Original</);
+  assert.match(indexHtml, />Current</);
+  assert.match(appJs, /from \"\.\/session_store\.js\"/);
+  assert.match(appJs, /originalFile/);
+  assert.match(appJs, /function commitEdit/);
+  assert.match(appJs, /function undoEdit/);
+  assert.match(appJs, /function redoEdit/);
+  assert.match(appJs, /function restoreSessionIfAny/);
+  assert.match(appJs, /Restored in-progress work/);
+  const sessionStore = readFileSync(join(root, "bundle", "session_store.js"), "utf8");
+  assert.match(sessionStore, /indexedDB\.open/);
+  assert.match(sessionStore, /export async function saveSession/);
+  assert.match(sessionStore, /export async function loadSession/);
+  assert.match(sessionStore, /export async function clearSession/);
+});
+
 test("index loads anna-tool-ids before app module", () => {
   assert.match(indexHtml, /anna-tool-ids\.js/);
   const idsIdx = indexHtml.indexOf("anna-tool-ids.js");

@@ -14,6 +14,14 @@ import {
   transformGeometry,
   vignetteImage,
 } from "./canvas_ops.js";
+import {
+  annaPointerClear,
+  annaPointerSet,
+  clearSession,
+  loadSession,
+  recordToFile,
+  saveSession,
+} from "./session_store.js";
 
 const CATEGORIES = {
   edit: ["crop", "rotate", "adjust", "sharpen", "denoise", "restore"],
@@ -29,7 +37,7 @@ const CATEGORY_HELP = {
   ai: "Optional accelerators: Enhance or Remove background when the Reliclear tool is installed.",
 };
 
-const DISCOVER_STORAGE_KEY = "reliclear:discover_hint_v2";
+const DISCOVER_STORAGE_KEY = "reliclear:discover_hint_v3";
 const LOCAL_TOOL_REPAIR_COPY =
   "Enhance and Remove background need the Reliclear local tool. " +
   "In Anna Agent, open Reliclear → Repair (or reinstall the app) so photo-enhancer-local installs, " +
@@ -646,6 +654,28 @@ function fileToDataUrl(file) {
   });
 }
 
+function pngB64ToFile(b64, nameHint) {
+  const bin = atob(String(b64 || "").trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const base = String(nameHint || "photo").replace(/\.[^.]+$/, "") || "photo";
+  return new File([bytes], `${base}.png`, { type: "image/png", lastModified: Date.now() });
+}
+
+async function urlToFile(url, nameHint) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Could not read edited image.");
+  const blob = await res.blob();
+  const type = blob.type || "image/png";
+  const ext = type.includes("jpeg") || type.includes("jpg") ? "jpg" : "png";
+  const base = String(nameHint || "photo").replace(/\.[^.]+$/, "") || "photo";
+  return new File([blob], `${base}.${ext}`, { type, lastModified: Date.now() });
+}
+
+function newStepId() {
+  return `s${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
 async function runCanvasMode(mode, file, opts) {
   switch (mode) {
     case "crop":
@@ -688,15 +718,29 @@ async function main() {
   const discoverHint = document.getElementById("discover-hint");
   const discoverDismiss = document.getElementById("discover-dismiss");
   const catBtns = [...document.querySelectorAll(".cat")];
+  const sessionBar = document.getElementById("session-bar");
+  const sessionSub = document.getElementById("session-sub");
+  const historyList = document.getElementById("history-list");
+  const undoBtn = document.getElementById("undo-btn");
+  const redoBtn = document.getElementById("redo-btn");
+  const originalBtn = document.getElementById("original-btn");
+  const resetBtn = document.getElementById("reset-btn");
+  const newBtn = document.getElementById("new-btn");
 
   let anna = null;
   let category = "edit";
   let mode = "crop";
   let file = null;
-  let localPreviewUrl = null;
-  /** First upload stays in Before; local Apply/rotate update working `file` + After. */
-  let sourcePreviewUrl = null;
+  /** Source photo is never overwritten; edits apply to a working copy. */
+  let originalFile = null;
+  /** @type {{id:string,label:string,file:File}[]} */
+  let history = [];
+  let cursor = 0;
+  let originalPreviewUrl = null;
+  let currentPreviewUrl = null;
   let resultUrl = null;
+  let persistTimer = null;
+  let restoring = false;
   let opts = structuredClone(DEFAULT_OPTS);
   /** Canvas-only modes work without Anna host; AI tools need tools.invoke. */
   let hostOptional = false;
@@ -920,28 +964,213 @@ async function main() {
     discoverHint.hidden = seen;
   }
 
-  async function setWorkingFile(next, { note = "", keepAfter = false, resetSource = false } = {}) {
-    file = next;
-    if (localPreviewUrl) URL.revokeObjectURL(localPreviewUrl);
-    localPreviewUrl = URL.createObjectURL(file);
-    if (resetSource || !sourcePreviewUrl) {
-      if (sourcePreviewUrl && sourcePreviewUrl !== localPreviewUrl) {
-        URL.revokeObjectURL(sourcePreviewUrl);
-      }
-      sourcePreviewUrl = URL.createObjectURL(file);
+  function revokePreview(url) {
+    if (url) URL.revokeObjectURL(url);
+  }
+
+  function currentStep() {
+    return history[cursor] || null;
+  }
+
+  function syncHistoryUi() {
+    const hasPhoto = Boolean(originalFile && history.length);
+    if (sessionBar) sessionBar.hidden = !hasPhoto;
+    document.body.classList.toggle("has-photo", hasPhoto);
+    if (undoBtn) undoBtn.disabled = !hasPhoto || cursor <= 0;
+    if (redoBtn) redoBtn.disabled = !hasPhoto || cursor >= history.length - 1;
+    if (originalBtn) originalBtn.disabled = !hasPhoto || cursor === 0;
+    if (resetBtn) resetBtn.disabled = !hasPhoto || (cursor === 0 && history.length <= 1);
+    if (downloadBtn) downloadBtn.disabled = !file;
+    if (sessionSub) {
+      const step = currentStep();
+      sessionSub.textContent = hasPhoto
+        ? `${history.length} step${history.length === 1 ? "" : "s"} · viewing ${step?.label || "Original"} · original is kept`
+        : "Edits apply to a working copy. The original is kept.";
     }
-    setStage(beforeStage, sourcePreviewUrl, "Original");
-    if (!keepAfter) {
-      setStage(afterStage, null, "Result appears here");
+    if (!historyList) return;
+    historyList.replaceChildren();
+    history.forEach((step, idx) => {
+      const li = document.createElement("li");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = `${idx + 1}. ${step.label}`;
+      btn.title = `Jump to ${step.label}`;
+      if (idx === cursor) btn.setAttribute("aria-current", "true");
+      if (idx > cursor) btn.classList.add("future");
+      btn.addEventListener("click", () => {
+        void jumpTo(idx);
+      });
+      li.appendChild(btn);
+      historyList.appendChild(li);
+    });
+  }
+
+  async function persistNow() {
+    if (restoring) return;
+    if (!originalFile || !history.length) {
+      await clearSession();
+      await annaPointerClear(anna);
+      return;
+    }
+    await saveSession({ original: originalFile, history, cursor });
+    await annaPointerSet(anna, {
+      savedAt: Date.now(),
+      fileName: originalFile.name,
+      steps: history.length,
+      cursor,
+    });
+  }
+
+  function persistSoon() {
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      void persistNow();
+    }, 180);
+  }
+
+  async function showCurrent({ note = "" } = {}) {
+    const step = currentStep();
+    file = step?.file || originalFile;
+    revokePreview(originalPreviewUrl);
+    revokePreview(currentPreviewUrl);
+    originalPreviewUrl = originalFile ? URL.createObjectURL(originalFile) : null;
+    currentPreviewUrl = file ? URL.createObjectURL(file) : null;
+    setStage(beforeStage, originalPreviewUrl, "Original");
+    if (file) {
+      setStage(afterStage, currentPreviewUrl, "Current");
+      resultUrl = await fileToDataUrl(file);
+    } else {
+      setStage(afterStage, null, "Edits appear here");
       resultUrl = null;
-      downloadBtn.disabled = true;
     }
-    setStatus(
-      status,
-      `${file.name} · ${(file.size / 1024).toFixed(0)} KB ready.${note}`
-    );
+    if (file) {
+      setStatus(
+        status,
+        `${file.name} · ${(file.size / 1024).toFixed(0)} KB · ${step?.label || "Original"}.${note}`
+      );
+    }
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
     renderOptions();
+    syncHistoryUi();
+  }
+
+  async function startSession(ready, { note = "", restored = false } = {}) {
+    originalFile = ready;
+    file = ready;
+    history = [{ id: newStepId(), label: "Original", file: ready }];
+    cursor = 0;
+    await showCurrent({ note });
+    if (!restored) await persistNow();
+  }
+
+  async function commitEdit(outFile, label) {
+    if (!originalFile) {
+      await startSession(outFile);
+    }
+    history = history.slice(0, cursor + 1);
+    history.push({ id: newStepId(), label, file: outFile });
+    cursor = history.length - 1;
+    await showCurrent();
+    await persistNow();
+  }
+
+  async function jumpTo(idx, { announce = true } = {}) {
+    if (!history.length) return;
+    const next = Math.max(0, Math.min(history.length - 1, idx | 0));
+    if (next === cursor) return;
+    cursor = next;
+    await showCurrent();
+    await persistNow();
+    if (announce) {
+      const step = currentStep();
+      setStatus(status, `Viewing ${step?.label || "Original"}. Undo / Redo still available.`);
+    }
+  }
+
+  async function undoEdit() {
+    if (cursor <= 0) return;
+    await jumpTo(cursor - 1, { announce: false });
+    setStatus(status, `Undid to ${currentStep()?.label || "Original"}.`);
+  }
+
+  async function redoEdit() {
+    if (cursor >= history.length - 1) return;
+    await jumpTo(cursor + 1, { announce: false });
+    setStatus(status, `Redid ${currentStep()?.label || "edit"}.`);
+  }
+
+  async function revertOriginal() {
+    if (!originalFile) return;
+    await jumpTo(0, { announce: false });
+    setStatus(status, "Showing the original. Later edits stay in History until you Apply again.");
+  }
+
+  async function resetAll() {
+    if (!originalFile) return;
+    history = [{ id: history[0]?.id || newStepId(), label: "Original", file: originalFile }];
+    cursor = 0;
+    await showCurrent();
+    await persistNow();
+    setStatus(status, "Reset all edits. Original photo restored.");
+  }
+
+  async function clearWorkingSession() {
+    originalFile = null;
+    file = null;
+    history = [];
+    cursor = 0;
+    resultUrl = null;
+    revokePreview(originalPreviewUrl);
+    revokePreview(currentPreviewUrl);
+    originalPreviewUrl = null;
+    currentPreviewUrl = null;
+    setStage(beforeStage, null, "No photo yet");
+    setStage(afterStage, null, "Edits appear here");
+    downloadBtn.disabled = true;
+    runBtn.disabled = true;
+    if (fileInput) fileInput.value = "";
+    await clearSession();
+    await annaPointerClear(anna);
+    syncHistoryUi();
+    renderOptions();
+    setStatus(status, "Ready — upload a photo, edit locally, then Download / export.");
+  }
+
+  async function restoreSessionIfAny() {
+    restoring = true;
+    try {
+      const snap = await loadSession();
+      if (!snap?.original?.blob || !Array.isArray(snap.history) || !snap.history.length) {
+        return false;
+      }
+      const original = await recordToFile(snap.original);
+      if (!original) return false;
+      const steps = [];
+      for (const rec of snap.history) {
+        const restoredFile = await recordToFile(rec);
+        if (!restoredFile) continue;
+        steps.push({
+          id: rec.id || newStepId(),
+          label: rec.label || "Edit",
+          file: restoredFile,
+        });
+      }
+      if (!steps.length) return false;
+      originalFile = original;
+      history = steps;
+      cursor = Math.max(0, Math.min(steps.length - 1, Number(snap.cursor) || 0));
+      await showCurrent();
+      setStatus(
+        status,
+        `Restored in-progress work (${steps[cursor]?.label || "Original"}). Original is still available.`
+      );
+      return true;
+    } catch {
+      return false;
+    } finally {
+      restoring = false;
+    }
   }
 
   async function applyInstantTransform(op) {
@@ -950,16 +1179,11 @@ async function main() {
     try {
       setStatus(status, "Transforming…");
       const out = await transformGeometry(file, op);
-      resultUrl = await fileToDataUrl(out);
-      setStage(afterStage, resultUrl, "Result");
-      downloadBtn.disabled = false;
-      await setWorkingFile(out, {
-        note: ` (${op.replace("_", " ")})`,
-        keepAfter: true,
-      });
+      const label = op.replace("_", " ");
+      await commitEdit(out, label.replace(/\b\w/g, (c) => c.toUpperCase()));
       setStatus(
         status,
-        `Applied ${op.replace("_", " ")}. Keep editing or Download / export — no AI call.`
+        `Applied ${label}. Undo if needed, keep editing, or Download / export — no AI call.`
       );
     } catch (e) {
       setStatus(status, formatHostError(e), true);
@@ -988,21 +1212,10 @@ async function main() {
         );
         ready = await ensureProcessableImage(next);
       }
-      if (sourcePreviewUrl) {
-        URL.revokeObjectURL(sourcePreviewUrl);
-        sourcePreviewUrl = null;
-      }
       const note = ready !== next ? " (converted from HEIC)" : "";
-      await setWorkingFile(ready, { note, resetSource: true });
+      await startSession(ready, { note });
     } catch (e) {
-      file = null;
-      if (sourcePreviewUrl) {
-        URL.revokeObjectURL(sourcePreviewUrl);
-        sourcePreviewUrl = null;
-      }
-      setStage(beforeStage, null, "No photo yet");
-      setStage(afterStage, null, "Result appears here");
-      resultUrl = null;
+      await clearWorkingSession();
       setStatus(status, formatHostError(e), true);
     } finally {
       runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
@@ -1042,6 +1255,36 @@ async function main() {
   downloadBtn.addEventListener("click", () => {
     downloadResult(resultUrl, mode);
   });
+  undoBtn?.addEventListener("click", () => {
+    void undoEdit();
+  });
+  redoBtn?.addEventListener("click", () => {
+    void redoEdit();
+  });
+  originalBtn?.addEventListener("click", () => {
+    void revertOriginal();
+  });
+  resetBtn?.addEventListener("click", () => {
+    void resetAll();
+  });
+  newBtn?.addEventListener("click", () => {
+    void clearWorkingSession();
+  });
+  window.addEventListener("keydown", (e) => {
+    const meta = e.ctrlKey || e.metaKey;
+    if (!meta || !originalFile) return;
+    const key = String(e.key || "").toLowerCase();
+    if (key === "z" && !e.shiftKey) {
+      e.preventDefault();
+      void undoEdit();
+    } else if (key === "y" || (key === "z" && e.shiftKey)) {
+      e.preventDefault();
+      void redoEdit();
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    void persistNow();
+  });
 
   // Prefetch HEIC WASM while connecting so first HEIC pick is not cold-start.
   preloadHeic2Any();
@@ -1049,20 +1292,26 @@ async function main() {
   try {
     anna = await AnnaAppRuntime.connect();
     hostOptional = false;
-    setStatus(status, "Ready — upload a photo, edit locally, then Download / export.");
-    runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
     Promise.resolve()
       .then(() => anna.window.set_title({ title: "Reliclear" }))
       .then(() => anna.window.ready?.({}))
       .catch(() => {});
+    const restored = await restoreSessionIfAny();
+    if (!restored) {
+      setStatus(status, "Ready — upload a photo, edit locally, then Download / export.");
+    }
+    runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
     void maybeShowDiscoverHint();
   } catch {
     hostOptional = true;
-    setStatus(
-      status,
-      "Local editor ready — Edit / Looks / Effects work offline. Optional AI tools need `anna-app dev`.",
-      true
-    );
+    const restored = await restoreSessionIfAny();
+    if (!restored) {
+      setStatus(
+        status,
+        "Local editor ready — Edit / Looks / Effects work offline. Optional AI tools need `anna-app dev`.",
+        true
+      );
+    }
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
     void maybeShowDiscoverHint();
   }
@@ -1085,14 +1334,7 @@ async function main() {
       if (eng === "canvas") {
         setStatus(status, MODES[mode].running);
         const outFile = await runCanvasMode(mode, file, opts);
-        resultUrl = await fileToDataUrl(outFile);
-        setStage(afterStage, resultUrl, "Result");
-        downloadBtn.disabled = false;
-        // Chain local edits: Apply result becomes the next working photo.
-        await setWorkingFile(outFile, {
-          note: ` (${MODES[mode].label})`,
-          keepAfter: true,
-        });
+        await commitEdit(outFile, MODES[mode].label);
         try {
           await anna?.storage?.set?.({
             key: "photo-enhancer:last",
@@ -1103,7 +1345,7 @@ async function main() {
         }
         setStatus(
           status,
-          `Done — ${MODES[mode].label.toLowerCase()} locally (zero cost). Keep editing or Download / export.`
+          `Done — ${MODES[mode].label.toLowerCase()} locally (zero cost). Undo if needed, keep editing, or Download / export.`
         );
         return;
       }
@@ -1126,9 +1368,6 @@ async function main() {
           );
           // Reuse HEIC→JPEG session cache when process still holds the original File.
           const processFile = await ensureProcessableImage(file);
-          if (processFile !== file) {
-            await setWorkingFile(processFile, { note: " (converted from HEIC)", keepAfter: true });
-          }
           const image_png_b64 = await fileToPngBase64(processFile);
           const localOut = await invokeLocalTool(anna, localMethod, {
             image_png_b64,
@@ -1136,9 +1375,8 @@ async function main() {
           });
           const pngB64 = extractLocalPngB64(localOut);
           if (pngB64) {
-            resultUrl = `data:image/png;base64,${pngB64}`;
-            setStage(afterStage, resultUrl, "Result");
-            downloadBtn.disabled = false;
+            const outFile = pngB64ToFile(pngB64, file?.name);
+            await commitEdit(outFile, MODES[mode].label);
             try {
               await anna.storage.set({
                 key: "photo-enhancer:last",
@@ -1204,8 +1442,13 @@ async function main() {
       resultUrl = first?.url;
       if (!resultUrl) throw new Error("No edited image returned.");
 
-      setStage(afterStage, resultUrl, "Result");
-      downloadBtn.disabled = false;
+      try {
+        const outFile = await urlToFile(resultUrl, file?.name);
+        await commitEdit(outFile, MODES[mode].label);
+      } catch {
+        setStage(afterStage, resultUrl, "Result");
+        downloadBtn.disabled = false;
+      }
 
       try {
         await anna.storage.set({

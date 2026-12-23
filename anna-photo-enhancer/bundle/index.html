@@ -12,17 +12,38 @@
   <body>
     <main class="app">
       <header class="top">
-        <div class="brand-block">
-          <div class="brand">Reliclear</div>
-          <h1 class="hero">Local photo editor on Anna</h1>
-          <p class="tag">Crop, adjust, looks, and effects in the browser — then export. AI tools are optional.</p>
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true"></div>
+          <div class="brand-block">
+            <div class="brand">Reliclear</div>
+            <h1 class="hero">Local photo editor on Anna</h1>
+          </div>
         </div>
+        <p class="tag">Crop, adjust, looks, and effects — undo anytime. Original stays intact. AI tools are optional.</p>
       </header>
+
+      <section class="panel session" id="session-bar" hidden aria-label="Edit session">
+        <div class="session-head">
+          <div>
+            <h2 class="session-title">History</h2>
+            <p class="session-sub" id="session-sub">Edits apply to a working copy. The original is kept.</p>
+          </div>
+          <div class="session-actions" role="toolbar" aria-label="Undo and session">
+            <button type="button" class="tool" id="undo-btn" disabled title="Undo (Ctrl+Z)">Undo</button>
+            <button type="button" class="tool" id="redo-btn" disabled title="Redo (Ctrl+Y)">Redo</button>
+            <button type="button" class="tool" id="original-btn" disabled title="Jump back to the original photo">Original</button>
+            <button type="button" class="tool" id="reset-btn" disabled title="Clear edits and restore the original">Reset all</button>
+            <button type="button" class="tool" id="new-btn" title="Start a new photo">New photo</button>
+          </div>
+        </div>
+        <ol class="history-list" id="history-list" aria-label="Prior edits"></ol>
+      </section>
 
       <section class="panel controls">
         <div class="discover" id="discover-hint" hidden>
           <p>
             <strong>Zero-cost editor:</strong> crop, adjust, rotate, Looks, and Effects run locally.
+            Undo, history, and reopen restore are built in.
             <em>AI tools</em> (Enhance / Remove BG) are optional accelerators when installed.
           </p>
           <button type="button" class="discover-dismiss" id="discover-dismiss" aria-label="Dismiss tip">Got it</button>
@@ -55,7 +76,7 @@
 
         <label class="drop" id="drop" for="file-input">
           <strong>Upload photo</strong>
-          <span>Drop here or click to choose · JPG / PNG / WEBP / HEIC · edit locally, export anytime</span>
+          <span>Drop here or click to choose · JPG / PNG / WEBP / HEIC · original is kept; edits stay undoable</span>
         </label>
         <input class="hidden-input" id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,image/*" />
 
@@ -68,17 +89,17 @@
         </div>
       </section>
 
-      <section class="panel compare" aria-label="Before and after preview">
+      <section class="panel compare" aria-label="Original and current preview">
         <div class="frame">
-          <h2>Before</h2>
+          <h2>Original</h2>
           <div class="stage" id="before-stage">
             <div class="placeholder">No photo yet</div>
           </div>
         </div>
         <div class="frame">
-          <h2>After</h2>
+          <h2>Current</h2>
           <div class="stage" id="after-stage">
-            <div class="placeholder">Result appears here</div>
+            <div class="placeholder">Edits appear here</div>
           </div>
         </div>
       </section>
