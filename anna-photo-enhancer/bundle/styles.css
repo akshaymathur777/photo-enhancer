@@ -25,6 +25,7 @@ body {
   margin: 0;
   min-height: 100%;
   height: 100%;
+  overflow: hidden;
   background:
     radial-gradient(1200px 500px at 10% -10%, #e7f3f0 0%, transparent 55%),
     radial-gradient(900px 400px at 100% 0%, #f7e9d8 0%, transparent 50%),
@@ -36,20 +37,24 @@ body {
 body {
   display: flex;
   flex-direction: column;
-  padding: 16px;
-  overflow-x: hidden;
-  overflow-y: auto;
+  min-height: 0;
 }
 
 .app {
   width: 100%;
   max-width: 1180px;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  min-height: 100%;
+  padding: 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .top {
@@ -650,7 +655,7 @@ button.ghost:not(:disabled) {
   grid-template-columns: 1fr 1fr;
   gap: var(--gap);
   align-items: stretch;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-height: calc(var(--stage-h) + 52px);
   min-width: 0;
 }
@@ -716,7 +721,7 @@ button.ghost:not(:disabled) {
     --gap: 10px;
   }
 
-  body {
+  .app {
     padding: 10px;
   }
 
@@ -740,7 +745,7 @@ button.ghost:not(:disabled) {
 
 /* Keep before/after side-by-side until the Anna min-ish width */
 @media (max-width: 560px) {
-  body {
+  .app {
     padding: 10px;
   }
 

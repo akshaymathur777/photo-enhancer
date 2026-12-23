@@ -1,7 +1,7 @@
 {
   "name": "anna-photo-enhancer",
   "private": true,
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "Anna Marketplace Reliclear — local photo editor (crop/adjust/looks/effects/export) with optional AI enhance/rembg",
   "scripts": {
     "validate": "anna-app validate --strict",
