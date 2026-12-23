@@ -3,7 +3,7 @@
   "name": "Photo Enhancer",
   "version": "0.1.9",
   "executa_type": "tool",
-  "description": "Reliclear chat tools: list_modes opens the local editor (Edit/Looks/Effects/export); optional enhance/remove-bg via host image.edit; remove_object deferred.",
+  "description": "Reliclear chat tools: enhance/remove-bg via host image.edit when healthy; list_modes covers App UI Edit/Looks/Effects; remove_object deferred.",
   "tool_id": "tool-dev-photo-enhancer",
   "type": "python",
   "host_capabilities": ["llm.image", "llm.image.edit"],
