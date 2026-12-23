@@ -4,11 +4,11 @@ Local assets for Marketplace logo / screenshot upload. Logo can also be pushed v
 
 ## Positioning (Dec 14 rejection bar)
 
-Reliclear is a **local photo editor** with optional AI accelerators — not an AI-enhance wrapper.
+Reliclear is a **local photo editor**. AI tools are optional.
 
-- Hero / About / screenshots must show **Edit / Looks / Effects / History / Download export** as the primary product. Original is preserved; Undo / Redo and reopen-restore are required editor UX.
-- AI Enhance / Remove BG are secondary (“AI tools”).
-- Zero-cost path: open image → edit locally → export with no Executa/AI call.
+- Hero / About / screenshots must show **Edit / Looks / Effects / History / Download / export** as the primary product. Original is preserved; Undo / Redo and reopen-restore are required editor UX.
+- AI Enhance / Remove background are secondary (“AI tools”).
+- Core path: open a photo → edit on this device → download. AI is not required.
 
 ## Logo (preferred)
 

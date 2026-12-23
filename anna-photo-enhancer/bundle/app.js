@@ -31,17 +31,16 @@ const CATEGORIES = {
 };
 
 const CATEGORY_HELP = {
-  edit: "Crop, rotate/flip, adjust, sharpen, denoise, or restore — all in the browser at zero cost.",
-  looks: "Apply one of 12 classical look presets (cinematic, vintage, vivid…) — local, free.",
-  effects: "Add blur, vignette, film grain, or prism — all in-browser, no AI call.",
-  ai: "Optional accelerators: Enhance or Remove background when the Reliclear tool is installed.",
+  edit: "Crop, rotate, flip, adjust color, sharpen, denoise, or restore.",
+  looks: "Pick a style — cinematic, vintage, vivid, and more.",
+  effects: "Add blur, vignette, film grain, or a prism shift.",
+  ai: "Optional extras: Enhance and Remove background.",
 };
 
 const DISCOVER_STORAGE_KEY = "reliclear:discover_hint_v3";
 const LOCAL_TOOL_REPAIR_COPY =
-  "Enhance and Remove background need the Reliclear local tool. " +
-  "In Anna Agent, open Reliclear → Repair (or reinstall the app) so photo-enhancer-local installs, " +
-  "then try again. Edit / Looks / Effects still work in the browser at zero cost.";
+  "Enhance and Remove background aren't available right now. " +
+  "Crop, Looks, and Effects still work. Repair Reliclear from Anna Agent if you want AI tools.";
 
 const MODES = {
   enhance: {
@@ -54,7 +53,7 @@ const MODES = {
   },
   remove_bg: {
     label: "Remove BG",
-    help: "AI cutout of the subject; transparent when possible.",
+    help: "Cut out the subject. Transparent when possible.",
     running: "Removing background…",
     engine: "local_or_host",
     prompt:
@@ -62,49 +61,49 @@ const MODES = {
   },
   crop: {
     label: "Crop",
-    help: "Trim edges with the sliders, then Apply.",
+    help: "Trim the edges, then Apply.",
     running: "Cropping…",
     engine: "canvas",
   },
   rotate: {
     label: "Rotate / Flip",
-    help: "Rotate or flip instantly — updates the working photo.",
+    help: "Rotate or flip the photo.",
     running: "Transforming…",
     engine: "canvas_instant",
   },
   adjust: {
     label: "Adjust",
-    help: "Brightness, contrast, saturation, exposure, sharpness.",
+    help: "Brightness, contrast, saturation, exposure, and sharpness.",
     running: "Adjusting…",
     engine: "canvas",
   },
   sharpen: {
     label: "Sharpen",
-    help: "Crisp detail with unsharp masking.",
+    help: "Bring out fine detail.",
     running: "Sharpening…",
     engine: "canvas",
   },
   denoise: {
     label: "Denoise",
-    help: "Soft noise reduction (browser lite).",
+    help: "Reduce noise in the photo.",
     running: "Denoising…",
     engine: "canvas",
   },
   restore: {
     label: "Restore",
-    help: "Denoise + sharpen for older or soft shots.",
+    help: "Clean up a soft or older photo.",
     running: "Restoring…",
     engine: "canvas",
   },
   looks: {
     label: "Looks",
-    help: "Apply a classical look preset (browser).",
+    help: "Choose a style, then Apply.",
     running: "Applying look…",
     engine: "canvas",
   },
   blur: {
     label: "Blur",
-    help: "Global soft blur.",
+    help: "Soften the whole photo.",
     running: "Blurring…",
     engine: "canvas",
   },
@@ -116,20 +115,20 @@ const MODES = {
   },
   grain: {
     label: "Grain",
-    help: "Add subtle film grain.",
+    help: "Add a light film grain.",
     running: "Adding grain…",
     engine: "canvas",
   },
   prism: {
     label: "Prism",
-    help: "Rainbow refraction shift.",
+    help: "Add a color-shift fringe.",
     running: "Applying prism…",
     engine: "canvas",
   },
   // Kept for host-prompt compatibility / later unhide (desktop SAM+SDXL).
   remove_object: {
     label: "Remove object",
-    help: "Desktop-only for now — needs generative inpaint models.",
+    help: "Not available in this release.",
     running: "Removing object…",
     engine: "deferred",
     promptFor: (text) =>
@@ -494,44 +493,38 @@ function isLocalToolMissingError(err) {
 function formatHostError(err) {
   const { raw, code, blob } = hostErrorBlob(err);
   if (/APP_NOT_GRANTED|not granted|missing.?grant/i.test(blob)) {
-    return (
-      "Reliclear needs image-edit permission. " +
-      "Enable grants for this app in Anna, then try again."
-    );
+    return "Reliclear needs permission to edit photos. Enable access for this app in Anna, then try again.";
   }
   if (isLocalToolMissingError(err) && !isHostEditUnavailable(err)) {
     return LOCAL_TOOL_REPAIR_COPY;
   }
   if (isHostEditUnavailable(err) || /cloudflare/i.test(blob)) {
-    return (
-      "Platform image edit is temporarily unavailable (upload succeeded). " +
-      "Please try again later."
-    );
+    return "Photo editing on Anna is temporarily unavailable. Try again later.";
   }
   if (/APP_INVALID_REQUEST|unsupported.*(image|type|format)|mime/i.test(blob)) {
-    return "That image type is not supported. Try JPG, PNG, WEBP, or HEIC.";
+    return "That file type isn't supported. Try JPG, PNG, WEBP, or HEIC.";
   }
   if (/too large|oversized|payload|size.?limit|413\b/i.test(blob)) {
-    return "That photo is too large. Try a smaller file (under ~8 MB works best).";
+    return "That photo is too large. Try a smaller file.";
   }
   if (/expired|presign|URL.*expir|403\b.*url/i.test(blob)) {
-    return "The upload link expired. Upload the photo again, then process.";
+    return "The upload expired. Choose the photo again.";
   }
   if (/timeout|ETIMEDOUT|timed out/i.test(blob)) {
-    return "Processing timed out. Try again with a smaller photo.";
+    return "That took too long. Try a smaller photo.";
   }
   // Avoid dumping Cloudflare HTML / giant blobs into the status line.
   if (/<!DOCTYPE|<html/i.test(raw) || raw.length > 280) {
     const short = raw.replace(/\s+/g, " ").replace(/<[^>]+>/g, " ").slice(0, 160).trim();
     if (!short || /cloudflare|bad gateway|502/i.test(short)) {
-      return "Something went wrong talking to Anna. Please try again later.";
+      return "Something went wrong. Please try again later.";
     }
-    return `Error: ${short}${raw.length > 160 ? "…" : ""}`;
+    return short + (raw.length > 160 ? "…" : "");
   }
   if (code && code !== "Error" && !raw.includes(code)) {
-    return `Error: ${raw} (${code})`;
+    return raw || "Something went wrong. Please try again.";
   }
-  return `Error: ${raw}`;
+  return raw || "Something went wrong. Please try again.";
 }
 
 function extractLocalPngB64(out) {
@@ -550,7 +543,7 @@ function extractLocalPngB64(out) {
 
 async function invokeLocalTool(anna, method, args) {
   if (!anna?.tools?.invoke) {
-    throw new Error("Local tools.invoke is not available in this host.");
+    throw new Error("AI tools aren't available right now.");
   }
   let lastErr = null;
   for (const tool_id of localToolCandidates()) {
@@ -618,7 +611,7 @@ async function uploadImage(anna, file) {
   }
   const put = await fetch(putUrl, { method: "PUT", headers, body: file });
   if (!put.ok) {
-    throw new Error(`Upload PUT failed (${put.status})`);
+    throw new Error("Could not upload the photo. Try again.");
   }
   const key = negotiated.r2_key || negotiated.file_ref;
   return await anna.upload.confirm({ r2_key: key }).catch(() =>
@@ -709,6 +702,8 @@ async function main() {
   const fileInput = document.getElementById("file-input");
   const runBtn = document.getElementById("run-btn");
   const downloadBtn = document.getElementById("download-btn");
+  const dropTitle = document.getElementById("drop-title");
+  const dropSub = document.getElementById("drop-sub");
   const beforeStage = document.getElementById("before-stage");
   const afterStage = document.getElementById("after-stage");
   const modeHelp = document.getElementById("mode-help");
@@ -804,10 +799,10 @@ async function main() {
       const row = document.createElement("div");
       row.className = "quick-row";
       const actions = [
-        ["rotate_ccw", "↺ 90°"],
-        ["rotate_cw", "↻ 90°"],
-        ["flip_h", "Flip H"],
-        ["flip_v", "Flip V"],
+        ["rotate_ccw", "Rotate left"],
+        ["rotate_cw", "Rotate right"],
+        ["flip_h", "Flip horizontal"],
+        ["flip_v", "Flip vertical"],
       ];
       for (const [op, label] of actions) {
         const b = document.createElement("button");
@@ -833,11 +828,11 @@ async function main() {
     if (mode === "adjust") {
       optionsEl.hidden = false;
       for (const [key, label, min, max] of [
-        ["brightness", "Bright", 0.5, 1.5],
+        ["brightness", "Brightness", 0.5, 1.5],
         ["contrast", "Contrast", 0.5, 1.5],
-        ["saturation", "Sat", 0.5, 1.5],
+        ["saturation", "Saturation", 0.5, 1.5],
         ["exposure", "Exposure", 0.5, 1.5],
-        ["sharpness", "Sharp", 0.5, 1.5],
+        ["sharpness", "Sharpness", 0.5, 1.5],
       ]) {
         slider(optionsEl, label, opts.adjust[key], min, max, 0.01, (v) => {
           opts.adjust[key] = v;
@@ -922,11 +917,9 @@ async function main() {
     renderOptions();
     const eng = MODES[mode]?.engine;
     if (eng === "canvas_instant") {
-      runBtn.textContent = "Use buttons above";
-    } else if (eng === "canvas") {
-      runBtn.textContent = "Apply";
+      runBtn.textContent = "Use the buttons above";
     } else {
-      runBtn.textContent = "Run AI tool";
+      runBtn.textContent = "Apply";
     }
     runBtn.disabled = !canProcess() || eng === "canvas_instant";
   }
@@ -976,6 +969,10 @@ async function main() {
     const hasPhoto = Boolean(originalFile && history.length);
     if (sessionBar) sessionBar.hidden = !hasPhoto;
     document.body.classList.toggle("has-photo", hasPhoto);
+    if (dropTitle) {
+      dropTitle.textContent = hasPhoto ? "Replace photo" : "Drop a photo, or click to choose";
+    }
+    if (dropSub) dropSub.hidden = hasPhoto;
     if (undoBtn) undoBtn.disabled = !hasPhoto || cursor <= 0;
     if (redoBtn) redoBtn.disabled = !hasPhoto || cursor >= history.length - 1;
     if (originalBtn) originalBtn.disabled = !hasPhoto || cursor === 0;
@@ -984,8 +981,8 @@ async function main() {
     if (sessionSub) {
       const step = currentStep();
       sessionSub.textContent = hasPhoto
-        ? `${history.length} step${history.length === 1 ? "" : "s"} · viewing ${step?.label || "Original"} · original is kept`
-        : "Edits apply to a working copy. The original is kept.";
+        ? `${history.length} step${history.length === 1 ? "" : "s"} · ${step?.label || "Original"}`
+        : "Edits stay undoable. The original is kept.";
     }
     if (!historyList) return;
     historyList.replaceChildren();
@@ -1041,13 +1038,13 @@ async function main() {
       setStage(afterStage, currentPreviewUrl, "Current");
       resultUrl = await fileToDataUrl(file);
     } else {
-      setStage(afterStage, null, "Edits appear here");
+      setStage(afterStage, null, "Your edit will show here");
       resultUrl = null;
     }
     if (file) {
       setStatus(
         status,
-        `${file.name} · ${(file.size / 1024).toFixed(0)} KB · ${step?.label || "Original"}.${note}`
+        `${file.name} · ${(file.size / 1024).toFixed(0)} KB · ${step?.label || "Original"}${note}`
       );
     }
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
@@ -1084,26 +1081,26 @@ async function main() {
     await persistNow();
     if (announce) {
       const step = currentStep();
-      setStatus(status, `Viewing ${step?.label || "Original"}. Undo / Redo still available.`);
+      setStatus(status, `Viewing ${step?.label || "Original"}.`);
     }
   }
 
   async function undoEdit() {
     if (cursor <= 0) return;
     await jumpTo(cursor - 1, { announce: false });
-    setStatus(status, `Undid to ${currentStep()?.label || "Original"}.`);
+    setStatus(status, `Undo — back to ${currentStep()?.label || "Original"}.`);
   }
 
   async function redoEdit() {
     if (cursor >= history.length - 1) return;
     await jumpTo(cursor + 1, { announce: false });
-    setStatus(status, `Redid ${currentStep()?.label || "edit"}.`);
+    setStatus(status, `Redo — ${currentStep()?.label || "edit"}.`);
   }
 
   async function revertOriginal() {
     if (!originalFile) return;
     await jumpTo(0, { announce: false });
-    setStatus(status, "Showing the original. Later edits stay in History until you Apply again.");
+    setStatus(status, "Showing the original. Later edits stay in History.");
   }
 
   async function resetAll() {
@@ -1112,7 +1109,7 @@ async function main() {
     cursor = 0;
     await showCurrent();
     await persistNow();
-    setStatus(status, "Reset all edits. Original photo restored.");
+    setStatus(status, "Reset. The original photo is back.");
   }
 
   async function clearWorkingSession() {
@@ -1125,8 +1122,8 @@ async function main() {
     revokePreview(currentPreviewUrl);
     originalPreviewUrl = null;
     currentPreviewUrl = null;
-    setStage(beforeStage, null, "No photo yet");
-    setStage(afterStage, null, "Edits appear here");
+    setStage(beforeStage, null, "Drop a photo to begin");
+    setStage(afterStage, null, "Your edit will show here");
     downloadBtn.disabled = true;
     runBtn.disabled = true;
     if (fileInput) fileInput.value = "";
@@ -1134,7 +1131,7 @@ async function main() {
     await annaPointerClear(anna);
     syncHistoryUi();
     renderOptions();
-    setStatus(status, "Ready — upload a photo, edit locally, then Download / export.");
+    setStatus(status, "Choose a photo to start editing.");
   }
 
   async function restoreSessionIfAny() {
@@ -1163,7 +1160,7 @@ async function main() {
       await showCurrent();
       setStatus(
         status,
-        `Restored in-progress work (${steps[cursor]?.label || "Original"}). Original is still available.`
+        `Restored your last session (${steps[cursor]?.label || "Original"}).`
       );
       return true;
     } catch {
@@ -1179,12 +1176,15 @@ async function main() {
     try {
       setStatus(status, "Transforming…");
       const out = await transformGeometry(file, op);
-      const label = op.replace("_", " ");
-      await commitEdit(out, label.replace(/\b\w/g, (c) => c.toUpperCase()));
-      setStatus(
-        status,
-        `Applied ${label}. Undo if needed, keep editing, or Download / export — no AI call.`
-      );
+      const labels = {
+        rotate_ccw: "Rotate left",
+        rotate_cw: "Rotate right",
+        flip_h: "Flip horizontal",
+        flip_v: "Flip vertical",
+      };
+      const label = labels[op] || op.replace("_", " ");
+      await commitEdit(out, label);
+      setStatus(status, `Done — ${label} applied.`);
     } catch (e) {
       setStatus(status, formatHostError(e), true);
     } finally {
@@ -1208,7 +1208,7 @@ async function main() {
       if (isHeicFile(next)) {
         setStatus(
           status,
-          "Converting HEIC to JPEG… (large iPhone photos can take a few seconds)"
+          "Converting this HEIC photo…"
         );
         ready = await ensureProcessableImage(next);
       }
@@ -1298,7 +1298,7 @@ async function main() {
       .catch(() => {});
     const restored = await restoreSessionIfAny();
     if (!restored) {
-      setStatus(status, "Ready — upload a photo, edit locally, then Download / export.");
+      setStatus(status, "Choose a photo to start editing.");
     }
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
     void maybeShowDiscoverHint();
@@ -1308,8 +1308,7 @@ async function main() {
     if (!restored) {
       setStatus(
         status,
-        "Local editor ready — Edit / Looks / Effects work offline. Optional AI tools need `anna-app dev`.",
-        true
+        "Editor ready. Edit, Looks, and Effects work here. AI tools need Anna."
       );
     }
     runBtn.disabled = !canProcess() || MODES[mode]?.engine === "canvas_instant";
@@ -1319,7 +1318,7 @@ async function main() {
   runBtn.addEventListener("click", async () => {
     if (!file) return;
     if (!SHIPPED_MODES.includes(mode)) {
-      setStatus(status, "That tool is not available in this release.", true);
+      setStatus(status, "That tool isn't available in this release.", true);
       return;
     }
 
@@ -1345,14 +1344,14 @@ async function main() {
         }
         setStatus(
           status,
-          `Done — ${MODES[mode].label.toLowerCase()} locally (zero cost). Undo if needed, keep editing, or Download / export.`
+          `Done — ${MODES[mode].label} applied.`
         );
         return;
       }
 
       if (!anna) {
         throw new Error(
-          "Optional AI tools need Anna host. Edit / Looks / Effects still work offline — or run `anna-app dev`."
+          "AI tools need Anna. Edit, Looks, and Effects still work here."
         );
       }
 
@@ -1364,7 +1363,7 @@ async function main() {
         try {
           setStatus(
             status,
-            mode === "enhance" ? "Enhancing locally…" : "Removing background locally…"
+            mode === "enhance" ? "Enhancing…" : "Removing background…"
           );
           // Reuse HEIC→JPEG session cache when process still holds the original File.
           const processFile = await ensureProcessableImage(file);
@@ -1395,27 +1394,27 @@ async function main() {
             setStatus(
               status,
               mode === "enhance"
-                ? "Done — enhanced locally. You can download the result."
-                : "Done — background removed locally. You can download the result."
+                ? "Done — enhanced. You can download the result."
+                : "Done — background removed. You can download the result."
             );
             return;
           }
         } catch (localErr) {
-          setStatus(status, "Local tool unavailable — trying Anna photo-edit…");
+          setStatus(status, "Trying Anna photo editing…");
           void localErr;
         }
       }
 
       const prompt = MODES[mode].prompt;
       if (!prompt) {
-        throw new Error(`${MODES[mode].label} needs the local Reliclear tool.`);
+        throw new Error(`${MODES[mode].label} isn't available right now.`);
       }
 
       setStatus(status, "Uploading photo…");
       const uploadFile = await ensureProcessableImage(file);
       const uploaded = await uploadImage(anna, uploadFile);
       const imageUrl = uploadUrl(uploaded);
-      if (!imageUrl) throw new Error("Upload succeeded but no download URL was returned.");
+      if (!imageUrl) throw new Error("The photo uploaded, but Reliclear couldn't open it. Try again.");
 
       setStatus(status, MODES[mode].running);
       let edited;
@@ -1429,9 +1428,7 @@ async function main() {
       } catch (editErr) {
         if (isHostEditUnavailable(editErr)) {
           throw new Error(
-            "Platform image edit is temporarily unavailable, and the Reliclear local tool is missing. " +
-              "In Anna Agent, open Reliclear → Repair (or reinstall), then try optional AI tools again. " +
-              "Edit / Looks / Effects still work locally at zero cost."
+            "AI tools aren't available right now. Crop, Looks, and Effects still work. Repair Reliclear from Anna Agent if you want AI tools."
           );
         }
         throw editErr;
@@ -1440,7 +1437,7 @@ async function main() {
       const images = edited.images || [];
       const first = images[0];
       resultUrl = first?.url;
-      if (!resultUrl) throw new Error("No edited image returned.");
+      if (!resultUrl) throw new Error("No edited photo came back. Try again.");
 
       try {
         const outFile = await urlToFile(resultUrl, file?.name);
@@ -1466,7 +1463,7 @@ async function main() {
 
       setStatus(
         status,
-        `Done — ${MODES[mode].label.toLowerCase()} via Anna. You can download the result.`
+        `Done — ${MODES[mode].label} applied. You can download the result.`
       );
     } catch (e) {
       setStatus(status, formatHostError(e), true);

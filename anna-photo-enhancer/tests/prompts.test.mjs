@@ -54,10 +54,10 @@ test("edit pins fal-ai/nano-banana-2 model", () => {
 test("status maps 502 / APP_PROVIDER_ERROR to clear UX", () => {
   assert.match(appJs, /function formatHostError/);
   assert.match(appJs, /APP_PROVIDER_ERROR/);
-  assert.match(appJs, /Platform image edit is temporarily unavailable/);
+  assert.match(appJs, /Photo editing on Anna is temporarily unavailable/);
   assert.match(appJs, /function isHostEditUnavailable/);
   assert.match(appJs, /APP_NOT_GRANTED/);
-  assert.match(appJs, /Enable grants for this app/);
+  assert.match(appJs, /Enable access for this app in Anna/);
 });
 
 test("enhance prefers declared local_enhance before optional host edit", () => {
@@ -66,7 +66,7 @@ test("enhance prefers declared local_enhance before optional host edit", () => {
   assert.match(appJs, /invokeLocalTool/);
   assert.match(appJs, /function localToolCandidates/);
   assert.match(appJs, /bundled:photo-enhancer-local/);
-  assert.match(appJs, /Done — enhanced locally\. You can download the result\./);
+  assert.match(appJs, /Done — enhanced\. You can download the result\./);
   const candidatesBlock = appJs.match(
     /function localToolCandidates\(\)[\s\S]*?^}/m
   )?.[0] || "";
@@ -79,8 +79,8 @@ test("enhance prefers declared local_enhance before optional host edit", () => {
 
 test("remove_bg prefers local_remove_bg; canvas modes use browser ops", () => {
   assert.match(appJs, /local_remove_bg/);
-  assert.match(appJs, /Done — background removed locally\. You can download the result\./);
-  assert.match(appJs, /Reliclear → Repair/);
+  assert.match(appJs, /Done — background removed\. You can download the result\./);
+  assert.match(appJs, /Repair Reliclear from Anna Agent/);
   assert.match(appJs, /LOCAL_TOOL_REPAIR_COPY/);
   assert.doesNotMatch(appJs, /uv pip install \"rembg\[cpu\]\"/);
   assert.match(appJs, /from \"\.\/canvas_ops\.js\"/);
@@ -95,13 +95,12 @@ test("UI surfaces Edit/Looks/Effects discoverability chrome", () => {
   assert.match(indexHtml, /data-cat="edit"/);
   assert.match(indexHtml, /cat-sub/);
   assert.match(indexHtml, /id="cat-help"/);
-  assert.match(indexHtml, /Zero-cost editor/);
+  assert.match(indexHtml, /Edit on this device/);
   assert.match(indexHtml, /AI tools/);
   assert.match(appJs, /CATEGORY_HELP/);
   assert.match(appJs, /DISCOVER_STORAGE_KEY/);
   assert.match(appJs, /maybeShowDiscoverHint/);
   assert.match(appJs, /category\s*=\s*"edit"/);
-  assert.match(appJs, /Zero-cost|CATEGORY_HELP/);
 });
 
 test("Process button disabled while running", () => {
@@ -113,19 +112,21 @@ test("download affordance supports data URLs and host success copy", () => {
   assert.match(appJs, /function downloadResult/);
   assert.match(appJs, /a\.download\s*=/);
   assert.match(appJs, /You can download the result/);
-  assert.match(appJs, /via Anna\. You can download the result/);
+  assert.match(appJs, /applied\. You can download the result/);
 });
 
 test("hero copy positions local editor first", () => {
-  assert.match(indexHtml, /Local photo editor on Anna/);
+  assert.match(indexHtml, /Photo editor/);
   assert.match(indexHtml, /AI tools are optional/);
   assert.match(indexHtml, /Download \/ export/);
+  assert.doesNotMatch(indexHtml, /Zero-cost|executa|local polish/i);
+  assert.doesNotMatch(appJs, /local polish|photo-enhancer-local installs|anna-app dev/);
 });
 
 test("UI accepts HEIC/HEIF and converts before process", () => {
   assert.match(indexHtml, /image\/heic/);
   assert.match(indexHtml, /\.heic/);
-  assert.match(indexHtml, /JPG \/ PNG \/ WEBP \/ HEIC/);
+  assert.match(indexHtml, /JPG, PNG, WEBP, or HEIC/);
   assert.match(appJs, /function isAcceptedImageFile/);
   assert.match(appJs, /function isHeicFile/);
   assert.match(appJs, /function ensureProcessableImage/);
@@ -133,7 +134,7 @@ test("UI accepts HEIC/HEIF and converts before process", () => {
   assert.match(appJs, /HEIC_MAX_EDGE/);
   assert.match(appJs, /heic2any\.min\.js/);
   assert.match(appJs, /Please choose an image file \(JPG, PNG, WEBP, or HEIC\)\./);
-  assert.match(appJs, /Converting HEIC to JPEG/);
+  assert.match(appJs, /Converting this HEIC photo/);
 });
 
 test("process path caps size, caches HEIC/PNG, skips double encode", () => {
@@ -163,7 +164,11 @@ test("editor preserves original and ships undo / history / persist chrome", () =
   assert.match(appJs, /function undoEdit/);
   assert.match(appJs, /function redoEdit/);
   assert.match(appJs, /function restoreSessionIfAny/);
-  assert.match(appJs, /Restored in-progress work/);
+  assert.match(appJs, /Restored your last session/);
+  assert.match(indexHtml, />Reset</);
+  assert.match(indexHtml, />New photo</);
+  assert.match(indexHtml, />Undo</);
+  assert.match(indexHtml, />Redo</);
   const sessionStore = readFileSync(join(root, "bundle", "session_store.js"), "utf8");
   assert.match(sessionStore, /indexedDB\.open/);
   assert.match(sessionStore, /export async function saveSession/);

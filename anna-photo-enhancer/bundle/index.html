@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Reliclear</title>
     <link rel="stylesheet" href="./styles.css" />
-    <!-- Published mint map for bundled executas (also rewritten by apps push). -->
+    <!-- Published tool id map (also rewritten by apps push). -->
     <script src="./anna-tool-ids.js"></script>
     <script src="./app.js" type="module"></script>
   </head>
@@ -16,24 +16,25 @@
           <div class="brand-mark" aria-hidden="true"></div>
           <div class="brand-block">
             <div class="brand">Reliclear</div>
-            <h1 class="hero">Local photo editor on Anna</h1>
+            <h1 class="hero">Photo editor</h1>
           </div>
         </div>
-        <p class="tag">Crop, adjust, looks, and effects — undo anytime. Original stays intact. AI tools are optional.</p>
+        <p class="tag">Crop, adjust, looks, and effects. Undo anytime. AI tools are optional.</p>
       </header>
 
       <section class="panel session" id="session-bar" hidden aria-label="Edit session">
         <div class="session-head">
           <div>
             <h2 class="session-title">History</h2>
-            <p class="session-sub" id="session-sub">Edits apply to a working copy. The original is kept.</p>
+            <p class="session-sub" id="session-sub">Edits stay undoable. The original is kept.</p>
           </div>
           <div class="session-actions" role="toolbar" aria-label="Undo and session">
             <button type="button" class="tool" id="undo-btn" disabled title="Undo (Ctrl+Z)">Undo</button>
             <button type="button" class="tool" id="redo-btn" disabled title="Redo (Ctrl+Y)">Redo</button>
+            <span class="session-split" aria-hidden="true"></span>
             <button type="button" class="tool" id="original-btn" disabled title="Jump back to the original photo">Original</button>
-            <button type="button" class="tool" id="reset-btn" disabled title="Clear edits and restore the original">Reset all</button>
-            <button type="button" class="tool" id="new-btn" title="Start a new photo">New photo</button>
+            <button type="button" class="tool" id="reset-btn" disabled title="Clear edits and restore the original">Reset</button>
+            <button type="button" class="tool tool-quiet" id="new-btn" title="Start a new photo">New photo</button>
           </div>
         </div>
         <ol class="history-list" id="history-list" aria-label="Prior edits"></ol>
@@ -42,9 +43,9 @@
       <section class="panel controls">
         <div class="discover" id="discover-hint" hidden>
           <p>
-            <strong>Zero-cost editor:</strong> crop, adjust, rotate, Looks, and Effects run locally.
-            Undo, history, and reopen restore are built in.
-            <em>AI tools</em> (Enhance / Remove BG) are optional accelerators when installed.
+            <strong>Edit on this device.</strong>
+            Crop, Looks, and Effects run here. Undo and reopen restore are included.
+            AI tools for Enhance and Remove background are optional.
           </p>
           <button type="button" class="discover-dismiss" id="discover-dismiss" aria-label="Dismiss tip">Got it</button>
         </div>
@@ -52,31 +53,32 @@
         <div class="cats" role="tablist" aria-label="Tool category">
           <button type="button" class="cat" data-cat="edit" aria-selected="true">
             <span class="cat-label">Edit</span>
-            <span class="cat-sub">Crop · Adjust</span>
+            <span class="cat-sub">Crop &amp; adjust</span>
           </button>
           <button type="button" class="cat" data-cat="looks" aria-selected="false">
             <span class="cat-label">Looks</span>
-            <span class="cat-sub">12 presets</span>
+            <span class="cat-sub">12 styles</span>
           </button>
           <button type="button" class="cat" data-cat="effects" aria-selected="false">
             <span class="cat-label">Effects</span>
-            <span class="cat-sub">Blur · Grain</span>
+            <span class="cat-sub">Blur &amp; grain</span>
           </button>
           <button type="button" class="cat cat-secondary" data-cat="ai" aria-selected="false">
             <span class="cat-label">AI tools</span>
-            <span class="cat-sub">Enhance · BG</span>
+            <span class="cat-sub">Optional</span>
           </button>
         </div>
-        <p class="cat-help" id="cat-help">Crop, rotate/flip, adjust color, sharpen, denoise, or restore — all in the browser at zero cost.</p>
+        <p class="cat-help" id="cat-help">Crop, rotate, flip, adjust color, sharpen, denoise, or restore.</p>
 
         <div class="modes" id="modes" role="group" aria-label="Edit mode"></div>
-        <p class="mode-help" id="mode-help">Trim edges with the sliders, then Apply.</p>
+        <p class="mode-help" id="mode-help">Trim the edges, then Apply.</p>
 
         <div class="options" id="options" hidden></div>
 
         <label class="drop" id="drop" for="file-input">
-          <strong>Upload photo</strong>
-          <span>Drop here or click to choose · JPG / PNG / WEBP / HEIC · original is kept; edits stay undoable</span>
+          <span class="drop-icon" aria-hidden="true"></span>
+          <strong id="drop-title">Drop a photo, or click to choose</strong>
+          <span id="drop-sub">JPG, PNG, WEBP, or HEIC. Your original stays intact.</span>
         </label>
         <input class="hidden-input" id="file-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,image/*" />
 
@@ -85,7 +87,7 @@
             <button type="button" class="primary" id="run-btn" disabled>Apply</button>
             <button type="button" class="ghost" id="download-btn" disabled>Download / export</button>
           </div>
-          <div class="status" id="status">Connecting…</div>
+          <div class="status" id="status">Opening…</div>
         </div>
       </section>
 
@@ -93,13 +95,13 @@
         <div class="frame">
           <h2>Original</h2>
           <div class="stage" id="before-stage">
-            <div class="placeholder">No photo yet</div>
+            <div class="placeholder">Drop a photo to begin</div>
           </div>
         </div>
         <div class="frame">
           <h2>Current</h2>
           <div class="stage" id="after-stage">
-            <div class="placeholder">Edits appear here</div>
+            <div class="placeholder">Your edit will show here</div>
           </div>
         </div>
       </section>
